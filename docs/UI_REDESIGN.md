@@ -1,5 +1,7 @@
 # Skillora UI v2 - 29/10/2026
 
+> Từ 01/01/2027 giao diện dùng bộ kit sticker, xem [skillora_web/DESIGN.md](../skillora_web/DESIGN.md). Phần dưới là biên bản của bản UI v2 cũ.
+
 ## Phạm vi đã triển khai
 
 Giao diện marketplace lấy cấu trúc khám phá và mua khóa học từ [Udemy](https://www.udemy.com/), giữ logo, màu teal và nội dung Skillora. Không sao chép mã nguồn, hình ảnh, đánh giá học viên hoặc nhận diện Udemy.

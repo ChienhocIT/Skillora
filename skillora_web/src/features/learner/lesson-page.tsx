@@ -1,11 +1,11 @@
 "use client";
 
-import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FileText, ArrowLeft, BookOpen, AlertCircle, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileCheck2, FileText, HelpCircle, ListVideo } from "lucide-react";
 import { toast } from "sonner";
 
+import { Mascot, type MascotMood } from "@/components/art";
 import { AskAiButton } from "@/components/ask-ai-button";
 import { AppShell } from "@/components/app-shell";
 import { ErrorState, PageSkeleton } from "@/components/data-state";
@@ -14,16 +14,24 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { learnerApi } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
+import { celebrate } from "@/lib/motion";
 import { queryKeys } from "@/lib/query-keys";
-import type { LessonVideo } from "@/lib/types";
+import { externalUrl } from "@/lib/safe-url";
+import type { Lesson, LessonVideo } from "@/lib/types";
 
 export function LessonPage({ lessonId, enrollmentId }: { lessonId: number; enrollmentId?: number }) {
   const queryClient = useQueryClient();
-
   const lesson = useQuery({
     queryKey: queryKeys.lesson(lessonId),
     queryFn: () => learnerApi.getLesson(lessonId),
   });
+  const progress = useQuery({
+    queryKey: queryKeys.enrollmentProgress(enrollmentId ?? 0),
+    queryFn: () => learnerApi.enrollmentProgress(enrollmentId!),
+    enabled: Boolean(enrollmentId),
+    retry: false,
+  });
+  const completed = progress.data?.some((item) => item.lessonId === lessonId && item.completed) ?? false;
 
   const markDone = useMutation({
     mutationFn: () =>
@@ -32,7 +40,9 @@ export function LessonPage({ lessonId, enrollmentId }: { lessonId: number; enrol
         completed: true,
       }),
     onSuccess: () => {
-      toast.success("Lesson marked as complete");
+      const last = progress.data?.every((item) => item.completed || item.lessonId === lessonId);
+      celebrate(last ? 60 : 16);
+      toast.success("Lesson marked as complete", last ? { description: "That was the last one. Course finished!" } : undefined);
       queryClient.invalidateQueries({ queryKey: queryKeys.enrollmentProgress(enrollmentId!) });
       queryClient.invalidateQueries({ queryKey: queryKeys.enrollmentsRoot });
       queryClient.invalidateQueries({ queryKey: queryKeys.learningDashboard });
@@ -40,176 +50,170 @@ export function LessonPage({ lessonId, enrollmentId }: { lessonId: number; enrol
     onError: (error) => toast.error((error as Error).message),
   });
 
-  const lessonData = lesson.data;
+  const data = lesson.data;
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-[1280px] mx-auto">
-        {/* Back Link */}
-        {enrollmentId ? (
-          <Link
-            href={`/learn/${enrollmentId}`}
-            className="inline-flex items-center text-xs font-semibold text-muted-foreground hover:text-primary transition-all duration-200"
-          >
-            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-            Back to Curriculum
+      {enrollmentId ? (
+        <Button asChild variant="link" size="sm" className="w-fit px-0">
+          <Link href={`/learn/${enrollmentId}`}>
+            <ArrowLeft aria-hidden="true" /> All lessons
           </Link>
-        ) : null}
+        </Button>
+      ) : null}
 
-        {lesson.isLoading ? <PageSkeleton rows={4} /> : null}
-        {lesson.isError ? (
-          <ErrorState
-            message={(lesson.error as Error).message}
-            onRetry={() => lesson.refetch()}
+      {lesson.isLoading ? <PageSkeleton rows={4} /> : null}
+      {lesson.isError ? <ErrorState message={lesson.error.message} onRetry={() => lesson.refetch()} /> : null}
+
+      {data ? (
+        <>
+          <PageHeader
+            title={data.title}
+            description={`${formatDuration(data.durationSeconds)}${data.preview ? ", free preview" : ""}`}
+            actions={
+              <>
+                <AskAiButton
+                  courseId={data.courseId}
+                  label="Ask AI about this lesson"
+                  prompt={`Help me understand the lesson "${data.title}". Give me a concise summary, key terms, and two practice questions.`}
+                  size="default"
+                />
+                {enrollmentId && data.type !== "QUIZ" && data.type !== "ASSIGNMENT" ? (
+                  completed ? (
+                    <Button asChild>
+                      <Link href={`/learn/${enrollmentId}`}>
+                        Next lesson <ArrowRight aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button onClick={() => markDone.mutate()} disabled={markDone.isPending}>
+                      <Check aria-hidden="true" strokeWidth={3} /> Mark Complete
+                    </Button>
+                  )
+                ) : null}
+              </>
+            }
           />
-        ) : null}
 
-        {lessonData ? (
-          <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
-            <section className="space-y-5">
-              <PageHeader
-                title={lessonData.title}
-                description={`${lessonData.preview ? "Preview Lesson" : "Protected Lesson"} &bull; ${formatDuration(lessonData.durationSeconds)}`}
-                actions={
-                  <div className="flex flex-wrap items-center gap-2">
-                    <AskAiButton
-                      courseId={lessonData.courseId}
-                      label="Ask AI Helper"
-                      prompt={`Help me understand the lesson "${lessonData.title}". Give me a concise summary, key terms, and two practice questions.`}
-                      variant="outline"
-                      className="text-xs h-9 rounded-[var(--radius-button)]"
-                    />
-                    {enrollmentId && lessonData.type !== "QUIZ" && lessonData.type !== "ASSIGNMENT" ? (
-                      <Button onClick={() => markDone.mutate()} disabled={markDone.isPending} className="text-xs h-9 font-semibold rounded-[var(--radius-button)]">
-                        <CheckCircle2 className="mr-2 h-4 w-4" />
-                        Mark Complete
-                      </Button>
-                    ) : null}
-                  </div>
-                }
-              />
+          <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_290px]">
+            <div className="grid min-w-0 gap-7">
+              <LessonPlayer lesson={data} />
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    <h2>Lesson notes</h2>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="max-w-[72ch] text-base leading-8 whitespace-pre-wrap">
+                  {data.content || <span className="text-muted-foreground">This lesson has no written notes.</span>}
+                </CardContent>
+              </Card>
+            </div>
 
-              <Card className="overflow-hidden border border-border/70 rounded-[var(--radius-card)] shadow-lg">
-                <CardContent className="p-0">
-                  <div className="aspect-video bg-zinc-950 text-zinc-100 flex items-center justify-center relative shadow-inner">
-                    {lessonData.video?.status === "READY" && lessonData.video.embedUrl ? (
-                      <iframe
-                        src={lessonData.video.embedUrl}
-                        title={lessonData.title}
-                        className="h-full w-full border-0"
-                        loading="lazy"
-                        allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen;"
-                        allowFullScreen
-                      />
-                    ) : (lessonData.video?.playbackUrl ?? lessonData.videoUrl)
-                      && (lessonData.video?.status === "READY" || !lessonData.video?.status) ? (
-                      <video
-                        src={lessonData.video?.playbackUrl ?? lessonData.videoUrl ?? undefined}
-                        className="h-full w-full object-contain"
-                        controls
-                        controlsList="nodownload"
-                      />
-                    ) : (
-                      <VideoState video={lessonData.video} />
-                    )}
-                  </div>
+            <aside aria-label="Lesson extras" className="grid gap-6 md:max-xl:grid-cols-2">
+              <Card size="sm">
+                <CardHeader>
+                  <CardTitle>
+                    <h2>Practice</h2>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-2.5">
+                  {data.quizId ? (
+                    <Button asChild>
+                      <Link href={`/quizzes/${data.quizId}`}>
+                        <HelpCircle aria-hidden="true" /> Take the quiz
+                      </Link>
+                    </Button>
+                  ) : null}
+                  {data.assignmentId ? (
+                    <Button asChild variant="secondary">
+                      <Link href={`/assignments/${data.assignmentId}`}>
+                        <FileCheck2 aria-hidden="true" /> Open assignment
+                      </Link>
+                    </Button>
+                  ) : null}
+                  {!data.quizId && !data.assignmentId ? <p className="text-muted-foreground">Nothing to hand in for this lesson.</p> : null}
                 </CardContent>
               </Card>
 
-              {/* Lesson Written Content */}
-              <Card className="border border-border/70 rounded-[var(--radius-card)]">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-base font-bold text-foreground">Lesson Notes</CardTitle>
+              <Card size="sm">
+                <CardHeader>
+                  <CardTitle>
+                    <h2>Resources</h2>
+                  </CardTitle>
                 </CardHeader>
-                <CardContent className="text-xs leading-relaxed text-muted-foreground/90 whitespace-pre-wrap">
-                  {lessonData.content ?? "The instructor has not added written notes for this lesson."}
-                </CardContent>
-              </Card>
-            </section>
-
-            <aside className="space-y-4">
-              {/* Resources Panel */}
-              <Card className="border border-border/70 rounded-[var(--radius-card)]">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-xs font-bold text-foreground">Resources</CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-2">
-                  {lessonData.resources?.length ? (
-                    lessonData.resources.map((resource) => (
-                      <Button key={resource.id} asChild variant="outline" className="justify-start text-xs h-9 rounded-[var(--radius-button)] border-border/70 text-muted-foreground hover:text-foreground">
-                        <a href={resource.fileUrl} target="_blank" rel="noopener noreferrer" download>
-                          <FileText className="mr-2.5 h-4 w-4 text-primary shrink-0" />
-                          <span className="truncate font-medium">{resource.name}</span>
+                <CardContent className="grid gap-2.5">
+                  {data.resources?.length ? (
+                    data.resources.map((resource) => (
+                      <Button key={resource.id} asChild variant="outline" className="w-full min-w-0 justify-start">
+                        <a href={externalUrl(resource.fileUrl)} target="_blank" rel="noopener noreferrer" download>
+                          <FileText aria-hidden="true" />
+                          <span className="truncate">{resource.name}</span>
                         </a>
                       </Button>
                     ))
                   ) : (
-                    <p className="text-xs text-muted-foreground/70">No extra files are attached.</p>
+                    <p className="text-muted-foreground">No files attached.</p>
                   )}
-                </CardContent>
-              </Card>
-
-              {/* Practice Panel (Quiz / Assignment) */}
-              <Card className="border border-border/70 rounded-[var(--radius-card)]">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-xs font-bold text-foreground">Practice Tasks</CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-2">
-                  {lessonData.quizId ? (
-                    <Button asChild className="w-full text-xs h-9 font-semibold rounded-[var(--radius-button)]">
-                      <Link href={`/quizzes/${lessonData.quizId}`}>
-                        <CheckCircle2 className="mr-2 h-4 w-4 shrink-0" />
-                        Start Lesson Quiz
-                      </Link>
-                    </Button>
-                  ) : null}
-                  {lessonData.assignmentId ? (
-                    <Button asChild variant="outline" className="w-full text-xs h-9 font-semibold rounded-[var(--radius-button)] border-border/70 text-muted-foreground hover:text-foreground">
-                      <Link href={`/assignments/${lessonData.assignmentId}`}>
-                        <BookOpen className="mr-2 h-4 w-4 shrink-0" />
-                        Submit Assignment
-                      </Link>
-                    </Button>
-                  ) : null}
-                  {!lessonData.quizId && !lessonData.assignmentId ? (
-                    <p className="text-xs text-muted-foreground/70">No linked practice tasks.</p>
-                  ) : null}
                 </CardContent>
               </Card>
             </aside>
           </div>
-        ) : null}
-      </div>
+        </>
+      ) : null}
     </AppShell>
   );
 }
 
-function VideoState({ video }: { video?: LessonVideo | null }) {
-  if (video?.status === "UPLOADING" || video?.status === "PROCESSING") {
-    return (
-      <div className="flex flex-col items-center gap-2.5 text-muted-foreground/80">
-        <Loader2 className="h-10 w-10 animate-spin text-muted-foreground/40" />
-        <span className="text-xs font-semibold">Video is processing</span>
-      </div>
+function LessonPlayer({ lesson }: { lesson: Lesson }) {
+  const { video } = lesson;
+  const playbackUrl = video?.playbackUrl ?? lesson.videoUrl;
+  let player: React.ReactNode;
+
+  if (video?.status === "READY" && video.embedUrl) {
+    player = (
+      <iframe
+        src={video.embedUrl}
+        title={lesson.title}
+        className="size-full border-0"
+        loading="lazy"
+        allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen;"
+        allowFullScreen
+      />
     );
+  } else if (playbackUrl && (!video?.status || video.status === "READY")) {
+    player = <video src={playbackUrl} className="size-full object-contain" controls controlsList="nodownload" />;
+  } else if (!video && (lesson.quizId || lesson.assignmentId || lesson.content)) {
+    // A written, quiz or assignment lesson: no empty player.
+    return null;
   }
 
-  if (video?.status === "FAILED") {
-    return (
-      <div className="flex flex-col items-center gap-2.5 text-muted-foreground/80">
-        <AlertCircle className="h-10 w-10 text-destructive/70" />
-        <span className="text-xs font-semibold">Video processing failed</span>
-        {video.errorMessage ? (
-          <span className="max-w-md text-center text-[11px] text-muted-foreground">{video.errorMessage}</span>
-        ) : null}
-      </div>
-    );
-  }
+  return player ? (
+    <div className="sticker aspect-video overflow-hidden bg-coal">{player}</div>
+  ) : (
+    <VideoState video={video} />
+  );
+}
+
+function VideoState({ video }: { video?: LessonVideo | null }) {
+  const working = video?.status === "UPLOADING" || video?.status === "PROCESSING";
+  const failed = video?.status === "FAILED";
+  const mood: MascotMood = working ? "thinking" : failed ? "sad" : "sleeping";
+  const title = working ? "Video is processing" : failed ? "Video processing failed" : "No video in this lesson";
+  const message = working
+    ? "It will play here as soon as it is ready."
+    : failed
+      ? (video?.errorMessage ?? "The instructor has to upload it again.")
+      : "Read the notes below instead.";
 
   return (
-    <div className="flex flex-col items-center gap-2.5 text-muted-foreground/80">
-      <AlertCircle className="h-10 w-10 text-muted-foreground/40" />
-      <span className="text-xs font-semibold">No video attached to this lesson</span>
+    <div className="sticker sticker-lilac flex aspect-video flex-col items-center justify-center gap-1 p-4 text-center">
+      <Mascot who="bulb" mood={mood} className="w-[26%] max-w-40" />
+      <p className="mt-2 flex items-center gap-2 text-lg font-extrabold">
+        <ListVideo aria-hidden="true" className="size-5" />
+        <span>{title}</span>
+      </p>
+      <p className="max-w-md text-sm text-muted-foreground [overflow-wrap:anywhere]">{message}</p>
     </div>
   );
 }

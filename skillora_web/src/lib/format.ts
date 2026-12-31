@@ -30,7 +30,7 @@ export function formatDate(value?: string | null) {
   if (!value) {
     return "Not set";
   }
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -69,3 +69,8 @@ export function formatRelativeTime(value?: string | null) {
 }
 
 
+/** ALL_LEVELS -> "All levels" */
+export function formatLevel(level: string) {
+  const text = level.replaceAll("_", " ").toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

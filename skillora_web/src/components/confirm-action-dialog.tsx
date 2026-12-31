@@ -12,7 +12,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
 
 type ConfirmActionDialogProps = {
   title: string;
@@ -50,10 +49,7 @@ export function ConfirmActionDialog({
           <AlertDialogAction
             disabled={disabled}
             onClick={onConfirm}
-            className={cn(
-              variant === "destructive" &&
-                "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-            )}
+            variant={variant}
           >
             {confirmLabel}
           </AlertDialogAction>

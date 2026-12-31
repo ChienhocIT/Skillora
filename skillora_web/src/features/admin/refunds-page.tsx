@@ -2,18 +2,16 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { toast } from "sonner";
 
-import { AppShell } from "@/components/app-shell";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
 import { PageHeader } from "@/components/page-header";
+import { Pager } from "@/components/pager";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { refundReasonLabel } from "@/components/refund-notice";
-import { RoleGuard } from "@/components/role-guard";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
@@ -90,8 +88,7 @@ export function RefundsPage() {
   const list = refunds.data?.content ?? [];
 
   return (
-    <RoleGuard roles={["ADMIN"]}>
-      <AppShell>
+    <>
         <PageHeader
           title="Refunds"
           description="Skillora does not move money by itself. Send each refund in the VNPay or MoMo merchant portal, then record its reference here."
@@ -121,10 +118,11 @@ export function RefundsPage() {
           <ErrorState message={(refunds.error as Error).message} onRetry={() => refunds.refetch()} />
         ) : null}
         {refunds.isSuccess && list.length === 0 ? (
-          <EmptyState title="Nothing here" message={tabs.find((tab) => tab.value === status)!.empty} />
+          <EmptyState mood="sleeping" title="Nothing here" message={tabs.find((tab) => tab.value === status)!.empty} />
         ) : null}
         {list.length > 0 ? (
           <Card>
+            <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -141,23 +139,11 @@ export function RefundsPage() {
                 ))}
               </TableBody>
             </Table>
+            </CardContent>
           </Card>
         ) : null}
-        {refunds.data && refunds.data.totalPages > 1 ? (
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">Page {page + 1} of {refunds.data.totalPages}</p>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={refunds.data.first} onClick={() => setPage(page - 1)}>
-                Previous
-              </Button>
-              <Button variant="outline" size="sm" disabled={refunds.data.last} onClick={() => setPage(page + 1)}>
-                Next
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </AppShell>
-    </RoleGuard>
+        {refunds.data ? <Pager page={refunds.data} onPageChange={setPage} /> : null}
+    </>
   );
 }
 
@@ -173,40 +159,46 @@ function RefundRow({ item, pending, onAct }: {
   return (
     <TableRow>
       <TableCell>
-        <p className="font-medium">{item.customerName}</p>
-        <p className="text-xs text-muted-foreground">{item.customerEmail}</p>
+        <div className="min-w-0">
+        <p className="text-[15px] font-extrabold">{item.customerName}</p>
+        <p className="text-[13px] text-muted-foreground">{item.customerEmail}</p>
+        </div>
       </TableCell>
-      <TableCell className="max-w-[360px] whitespace-normal">
+      <TableCell className="whitespace-normal">
+        <div className="min-w-0">
         <p>{refund.courseTitle ?? "Whole payment"}</p>
-        <p className="text-xs text-muted-foreground">{refundReasonLabel[refund.reason]}</p>
+        <p className="text-[13px] text-muted-foreground">{refundReasonLabel[refund.reason]}</p>
         {item.totalLessons != null ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             Opened {item.openedLessons} of {item.totalLessons} lessons when requested
           </p>
         ) : null}
         {overLimit ? (
-          <p className="text-xs font-medium text-destructive">
+          <p className="text-[13px] font-medium text-destructive">
             Kept learning after asking: {item.currentOpenedLessons} opened now, the limit is {item.allowedLessons}
           </p>
         ) : null}
-        {refund.customerNote ? <p className="mt-1 text-xs">Customer: {refund.customerNote}</p> : null}
-        {refund.adminNote ? <p className="mt-1 text-xs">Admin: {refund.adminNote}</p> : null}
+        {refund.customerNote ? <p className="mt-1 text-[13px]">Customer: {refund.customerNote}</p> : null}
+        {refund.adminNote ? <p className="mt-1 text-[13px]">Admin: {refund.adminNote}</p> : null}
+        </div>
       </TableCell>
       <TableCell>
+        <div className="min-w-0">
         <p>Order #{refund.orderId}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           {item.gateway ?? "Unknown gateway"} {item.gatewayTransactionId ?? ""}
         </p>
         {refund.gatewayRefundReference ? (
-          <p className="text-xs">Refund reference: {refund.gatewayRefundReference}</p>
+          <p className="text-[13px]">Refund reference: {refund.gatewayRefundReference}</p>
         ) : null}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           {refund.completedAt ? `Sent ${formatDate(refund.completedAt)}` : `Opened ${formatDate(refund.createdAt)}`}
         </p>
+        </div>
       </TableCell>
-      <TableCell className="text-right font-medium">{money}</TableCell>
+      <TableCell className="text-right text-[15px] font-extrabold tabular-nums">{money}</TableCell>
       <TableCell>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {refund.status === "REQUESTED" ? (
             <>
               <ConfirmActionDialog
@@ -215,12 +207,12 @@ function RefundRow({ item, pending, onAct }: {
                 confirmLabel="Approve refund"
                 disabled={pending}
                 onConfirm={() => onAct({ type: "approve", refundId: refund.id })}
-                trigger={<Button size="sm" disabled={pending}><Check className="mr-2 h-4 w-4" />Approve</Button>}
+                trigger={<Button size="sm" disabled={pending}>Approve</Button>}
               />
               <ReasonDialog
                 title="Reject this refund request"
                 description="The customer sees this reason and keeps the course."
-                placeholder="e.g. Most of the course was already watched..."
+                placeholder="Most of the course was already watched..."
                 disabled={pending}
                 onConfirm={(text) => onAct({ type: "reject", refundId: refund.id, text })}
               />
@@ -297,7 +289,7 @@ function RefundCourseDialog({ pending, onCreate }: {
           <p className="text-sm">Order #{order.id} is {order.status.toLowerCase()}, so it has no course to refund.</p>
         ) : null}
         {order && wasPaid ? (
-          <ul className="divide-y">
+          <ul className="[&>li+li]:border-t-[1.5px] [&>li+li]:border-dashed">
             {order.items?.map((item) => {
               const title = item.courseTitleSnapshot ?? `Course #${item.courseId}`;
               return (
@@ -313,7 +305,7 @@ function RefundCourseDialog({ pending, onCreate }: {
                       actionLabel="Refund"
                       reasonLabel="What is wrong with the course?"
                       confirmLabel="Create refund"
-                      placeholder="e.g. Removed for copyright reasons..."
+                      placeholder="Removed for copyright reasons..."
                       disabled={pending || Number(item.finalPrice ?? 0) <= 0}
                       onConfirm={(reason) => {
                         onCreate(item.id!, reason);

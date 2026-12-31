@@ -1,23 +1,23 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Globe, MapPin, Phone, Save, User } from "lucide-react";
+import { Globe, MapPin, Phone } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { ErrorState, PageSkeleton } from "@/components/data-state";
+import { Field } from "@/components/field";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { UserAvatar } from "@/components/user-avatar";
+import { StickerBook } from "@/features/profile/sticker-book";
 import { profileApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { externalUrl } from "@/lib/safe-url";
 import type { Profile } from "@/lib/types";
 
 export function ProfilePage() {
@@ -28,7 +28,7 @@ export function ProfilePage() {
 
   return (
     <AppShell>
-      <PageHeader title="Profile" description="Keep your public learner and instructor information current." />
+      <PageHeader title="Profile" description="This is how other learners and instructors see you." />
       {profile.isLoading ? <PageSkeleton rows={4} /> : null}
       {profile.isError ? <ErrorState message={(profile.error as Error).message} onRetry={() => profile.refetch()} /> : null}
       {profile.data ? (
@@ -52,129 +52,97 @@ function ProfileEditor({ profile }: { profile: Profile }) {
   });
   const set = (key: keyof Profile, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
-  const avatarUrl = form.avatarUrl?.trim();
-  const initials = (form.fullName ?? profile.email ?? "S")
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const text = (key: "fullName" | "headline" | "phone" | "website" | "location" | "avatarUrl", props: React.ComponentProps<typeof Input> = {}) =>
+    function ProfileInput(control: { id: string }) {
+      return <Input {...control} {...props} value={form[key] ?? ""} onChange={(event) => set(key, event.target.value)} />;
+    };
+  const website = externalUrl(form.website);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-      {/* Sidebar: avatar preview + summary */}
-      <div className="space-y-4">
+    <div className="grid items-start gap-7 xl:grid-cols-[270px_minmax(0,1fr)]">
+      <section aria-label="Preview" className="sticker sticker-lilac grid justify-items-center gap-4 p-6 text-center">
+        <UserAvatar name={form.fullName || profile.email} src={externalUrl(form.avatarUrl)} className="size-28 text-4xl" />
+        <div className="grid max-w-full gap-1">
+          <h2 className="text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{form.fullName || "Your name"}</h2>
+          {form.headline ? <p className="text-sm leading-5">{form.headline}</p> : null}
+          <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{profile.email}</p>
+        </div>
+        {form.location || website || form.phone ? (
+          <ul className="dashed-rule grid w-full gap-2 pt-4 text-left text-sm">
+            {form.location ? (
+              <li className="flex items-center gap-2.5">
+                <MapPin aria-hidden="true" className="size-4 shrink-0" /> {form.location}
+              </li>
+            ) : null}
+            {website ? (
+              <li className="flex min-w-0 items-center gap-2.5">
+                <Globe aria-hidden="true" className="size-4 shrink-0" />
+                <a href={website} target="_blank" rel="noopener noreferrer" className="truncate font-extrabold underline underline-offset-4">
+                  {new URL(website).hostname}
+                </a>
+              </li>
+            ) : null}
+            {form.phone ? (
+              <li className="flex items-center gap-2.5">
+                <Phone aria-hidden="true" className="size-4 shrink-0" /> {form.phone}
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+      </section>
+
+      <div className="grid min-w-0 gap-7">
         <Card>
-          <CardContent className="flex flex-col items-center gap-4 pt-6 pb-6">
-            {avatarUrl ? (
-              <Image
-                src={avatarUrl}
-                alt="Avatar"
-                width={96}
-                height={96}
-                className="h-24 w-24 rounded-full object-cover border-2 border-primary/20 shadow-md"
-              />
-            ) : (
-              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-2xl border-2 border-primary/20 shadow-md">
-                {initials}
+          <CardHeader>
+            <CardTitle>
+              <h2>Your details</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              className="grid gap-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                update.mutate();
+              }}
+            >
+              <div className="grid gap-5 md:grid-cols-2">
+                <Field label="Full name">{text("fullName", { autoComplete: "name" })}</Field>
+                <Field label="Email" hint="Your sign-in address cannot be changed here.">
+                  {(control) => <Input {...control} value={profile.email} disabled />}
+                </Field>
+                <Field label="Headline">{text("headline", { placeholder: "Full-stack developer and educator" })}</Field>
+                <Field label="Phone">{text("phone", { type: "tel", autoComplete: "tel", placeholder: "+84 ..." })}</Field>
+                <Field label="Website">{text("website", { type: "url", placeholder: "https://..." })}</Field>
+                <Field label="Location">{text("location", { placeholder: "Ho Chi Minh City, Vietnam" })}</Field>
               </div>
-            )}
-            <div className="text-center space-y-1">
-              <h3 className="font-semibold text-base">{form.fullName ?? "User"}</h3>
-              {form.headline ? (
-                <p className="text-xs text-muted-foreground line-clamp-2">{form.headline}</p>
-              ) : null}
-              <Badge variant="secondary" className="text-[10px]">{profile.email}</Badge>
-            </div>
+              <Field label="Photo link" hint="A web address that ends in an image, starting with https://">
+                {text("avatarUrl", { type: "url", placeholder: "https://example.com/your-photo.jpg" })}
+              </Field>
+              <Field label="About you">
+                {(control) => (
+                  <Textarea {...control} rows={5} value={form.bio ?? ""} onChange={(event) => set("bio", event.target.value)} placeholder="What do you do, and what are you learning?" />
+                )}
+              </Field>
+              <Button type="submit" className="w-fit" disabled={update.isPending}>
+                {update.isPending ? "Saving" : "Save profile"}
+              </Button>
+            </form>
           </CardContent>
         </Card>
 
-        {/* Quick info */}
         <Card>
-          <CardContent className="space-y-3 text-xs pt-4 pb-4">
-            {form.location ? (
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
-                <span>{form.location}</span>
-              </div>
-            ) : null}
-            {form.website ? (
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Globe className="h-3.5 w-3.5 shrink-0" />
-                <a href={form.website} target="_blank" rel="noreferrer" className="hover:text-primary transition-colors truncate">
-                  {form.website}
-                </a>
-              </div>
-            ) : null}
-            {form.phone ? (
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Phone className="h-3.5 w-3.5 shrink-0" />
-                <span>{form.phone}</span>
-              </div>
-            ) : null}
-            {!form.location && !form.website && !form.phone ? (
-              <p className="text-muted-foreground text-center py-2">Fill in your details on the right.</p>
-            ) : null}
+          <CardHeader>
+            <CardTitle>
+              <h2>Sticker book</h2>
+            </CardTitle>
+            <CardDescription>A page just for you. It is saved in this browser only.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <StickerBook />
           </CardContent>
         </Card>
       </div>
-
-      {/* Main form */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <User className="h-4 w-4 text-muted-foreground" />
-            Personal Information
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="fullName">Full name</Label>
-              <Input id="fullName" value={form.fullName ?? ""} onChange={(event) => set("fullName", event.target.value)} />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" value={profile.email} disabled className="bg-muted/30" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="headline">Headline</Label>
-              <Input id="headline" value={form.headline ?? ""} onChange={(event) => set("headline", event.target.value)} placeholder="e.g. Full-stack developer & educator" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="phone">Phone</Label>
-              <Input id="phone" value={form.phone ?? ""} onChange={(event) => set("phone", event.target.value)} placeholder="+84 ..." />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="website">Website</Label>
-              <Input id="website" value={form.website ?? ""} onChange={(event) => set("website", event.target.value)} placeholder="https://..." />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="location">Location</Label>
-              <Input id="location" value={form.location ?? ""} onChange={(event) => set("location", event.target.value)} placeholder="e.g. Ho Chi Minh City, Vietnam" />
-            </div>
-          </div>
-
-          <Separator />
-
-          <div className="grid gap-2">
-            <Label htmlFor="avatarUrl" className="flex items-center gap-1.5">
-              <Camera className="h-3.5 w-3.5 text-muted-foreground" />
-              Avatar URL
-            </Label>
-            <Input id="avatarUrl" value={form.avatarUrl ?? ""} onChange={(event) => set("avatarUrl", event.target.value)} placeholder="https://example.com/your-photo.jpg" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="bio">Bio</Label>
-            <Textarea id="bio" rows={6} value={form.bio ?? ""} onChange={(event) => set("bio", event.target.value)} placeholder="Tell learners and instructors about yourself..." />
-          </div>
-
-          <Button className="w-fit" disabled={update.isPending} onClick={() => update.mutate()}>
-            <Save className="mr-2 h-4 w-4" />
-            Save Profile
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }

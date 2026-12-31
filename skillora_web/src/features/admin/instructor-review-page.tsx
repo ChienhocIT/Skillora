@@ -2,16 +2,13 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { toast } from "sonner";
 
-import { AppShell } from "@/components/app-shell";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
 import { PageHeader } from "@/components/page-header";
 import { ReasonDialog } from "@/components/reason-dialog";
-import { RoleGuard } from "@/components/role-guard";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { adminApi } from "@/lib/api";
@@ -52,8 +49,7 @@ export function InstructorReviewPage() {
   const list = applications.data?.content ?? [];
 
   return (
-    <RoleGuard roles={["ADMIN"]}>
-      <AppShell>
+    <>
         <PageHeader
           title="Instructors"
           description="Approve who can publish and sell courses. Suspending stops new sales and keeps enrolled learners' access."
@@ -69,10 +65,11 @@ export function InstructorReviewPage() {
           <ErrorState message={(applications.error as Error).message} onRetry={() => applications.refetch()} />
         ) : null}
         {applications.isSuccess && list.length === 0 ? (
-          <EmptyState title="No instructors here" message="No instructor has this review status." />
+          <EmptyState mood="sleeping" title="No instructors here" message="No instructor has this review status." />
         ) : null}
         {list.length > 0 ? (
           <Card>
+            <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -88,10 +85,10 @@ export function InstructorReviewPage() {
                 ))}
               </TableBody>
             </Table>
+            </CardContent>
           </Card>
         ) : null}
-      </AppShell>
-    </RoleGuard>
+    </>
   );
 }
 
@@ -103,25 +100,28 @@ function InstructorRow({ item, pending, onDecide }: {
   return (
     <TableRow>
       <TableCell>
-        <p className="font-medium">{item.fullName}</p>
-        <p className="text-xs text-muted-foreground">{item.email}</p>
-        {!item.emailVerified ? <p className="text-xs text-destructive">Email not verified</p> : null}
+        <div className="min-w-0">
+        <p className="text-[15px] font-extrabold">{item.fullName}</p>
+        <p className="text-[13px] text-muted-foreground">{item.email}</p>
+        {!item.emailVerified ? <p className="text-[13px] text-destructive">Email not verified</p> : null}
+        </div>
       </TableCell>
-      <TableCell className="max-w-[420px] whitespace-normal">
+      <TableCell className="whitespace-normal">
+        <div className="min-w-0">
         <p>{item.title ?? "No title"}</p>
-        <p className="text-xs text-muted-foreground">{item.expertise ?? "No expertise provided"}</p>
-        {item.reviewReason ? <p className="mt-1 text-xs">Reason: {item.reviewReason}</p> : null}
+        <p className="text-[13px] text-muted-foreground">{item.expertise ?? "No expertise provided"}</p>
+        {item.reviewReason ? <p className="mt-1 text-[13px]">Reason: {item.reviewReason}</p> : null}
+        </div>
       </TableCell>
       <TableCell>{formatDate(item.submittedAt)}</TableCell>
       <TableCell>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {item.status !== "APPROVED" ? (
             <Button
               size="sm"
               disabled={pending || !item.emailVerified}
               onClick={() => onDecide({ userId: item.userId, action: "approve" })}
             >
-              <Check className="mr-2 h-4 w-4" />
               Approve
             </Button>
           ) : null}
@@ -129,7 +129,7 @@ function InstructorRow({ item, pending, onDecide }: {
             <ReasonDialog
               title={`Reject ${item.fullName}`}
               description="The instructor sees this reason and can send an updated profile."
-              placeholder="e.g. Please describe your teaching experience..."
+              placeholder="Please describe your teaching experience..."
               disabled={pending}
               onConfirm={(reason) => onDecide({ userId: item.userId, action: "reject", reason })}
             />
@@ -141,7 +141,7 @@ function InstructorRow({ item, pending, onDecide }: {
               actionLabel="Suspend"
               reasonLabel="Reason for suspension"
               confirmLabel="Confirm Suspension"
-              placeholder="e.g. Reported copyright violation..."
+              placeholder="Reported copyright violation..."
               disabled={pending}
               onConfirm={(reason) => onDecide({ userId: item.userId, action: "suspend", reason })}
             />

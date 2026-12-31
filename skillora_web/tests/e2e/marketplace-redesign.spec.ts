@@ -41,8 +41,8 @@ test("catalog sends its first-screen content before JavaScript hydration", async
   const response = await request.get("/");
   expect(response.ok()).toBe(true);
   const html = await response.text();
-  expect(html).toContain("Skills for your next chapter");
-  expect(html).toContain("learning-hero-v2.png");
+  expect(html).toMatch(/Skills for your[\s\S]*next chapter/);
+  expect(html).toContain("cast-plane");
   expect(html).not.toContain("BAILOUT_TO_CLIENT_SIDE_RENDERING");
 });
 

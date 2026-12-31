@@ -9,7 +9,7 @@ export default async function ResetPasswordPage({
   const params = await searchParams;
 
   return (
-    <AuthCard title="Choose a new password" description="Use the secure reset token from your email.">
+    <AuthCard who="owl" greeting="Pick one nobody can guess." title="Choose a new password" description="Use the secure reset token from your email.">
       <ResetPasswordForm token={params.token} />
     </AuthCard>
   );

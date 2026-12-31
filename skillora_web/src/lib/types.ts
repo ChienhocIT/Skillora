@@ -185,6 +185,14 @@ export type Enrollment = {
   expiresAt?: string | null;
 };
 
+export type Certificate = {
+  certificateCode: string;
+  courseTitle: string;
+  studentName: string;
+  issuedAt?: string | null;
+  pdfUrl?: string | null;
+};
+
 export type LessonProgress = {
   id?: number;
   enrollmentId?: number;

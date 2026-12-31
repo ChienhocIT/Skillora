@@ -1,32 +1,41 @@
-import type { LucideIcon } from "lucide-react";
+import { StickerBadge, type BadgeKind } from "@/components/art";
+import { CountUp } from "@/components/count-up";
+import { cn } from "@/lib/utils";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-
+/** Stat stickers tilt a little, each the other way from its neighbour. */
 export function MetricCard({
   title,
   value,
   detail,
-  icon: Icon,
+  badge,
+  color,
 }: {
   title: string;
   value: React.ReactNode;
   detail?: string;
-  icon?: LucideIcon;
+  badge: BadgeKind;
+  color?: string;
 }) {
   return (
-    <Card className="bg-card shadow-none">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-semibold text-muted-foreground">{title}</CardTitle>
-        {Icon ? (
-          <span className="rounded-[var(--radius-button)] bg-primary/10 p-2 text-primary">
-            <Icon className="h-4 w-4" />
-          </span>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        <div className="text-3xl font-bold tracking-[-0.035em] tabular-nums">{value}</div>
-        {detail ? <p className="mt-1 text-xs text-muted-foreground">{detail}</p> : null}
-      </CardContent>
-    </Card>
+    <div className="sticker group flex items-center gap-4 px-5 py-4 transition-[rotate] duration-300 ease-pop odd:-rotate-[0.7deg] even:rotate-[0.8deg] hover:rotate-0 max-sm:flex-col max-sm:gap-1.5 max-sm:px-2 max-sm:text-center">
+      <StickerBadge
+        kind={badge}
+        color={color}
+        className="w-14 transition-[rotate,scale] duration-300 ease-pop group-even:rotate-10 group-hover:scale-110 group-hover:-rotate-8 max-sm:w-9"
+      />
+      <div className="min-w-0">
+        <p
+          className={cn(
+            "leading-tight font-extrabold tracking-[-0.055em] tabular-nums [overflow-wrap:anywhere]",
+            // Money arrives as text and is much longer than a count.
+            typeof value === "number" ? "text-[1.65rem]" : "text-lg sm:text-xl",
+          )}
+        >
+          {typeof value === "number" ? <CountUp value={value} /> : value}
+        </p>
+        <p className="text-[13px] leading-snug font-extrabold">{title}</p>
+        {detail ? <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p> : null}
+      </div>
+    </div>
   );
 }

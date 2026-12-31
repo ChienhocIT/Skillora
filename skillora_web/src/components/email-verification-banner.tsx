@@ -47,11 +47,11 @@ export function ResendVerificationButton() {
 export function EmailVerificationBanner({ email }: { email: string }) {
   return (
     <Alert>
-      <MailWarning />
+      <MailWarning aria-hidden="true" />
       <AlertTitle>Verify your email</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>
-          Open the link we sent to <span className="font-medium text-foreground">{email}</span> to confirm this address.
+          Open the link we sent to <span className="font-extrabold">{email}</span> to confirm this address.
         </p>
         <ResendVerificationButton />
       </AlertDescription>

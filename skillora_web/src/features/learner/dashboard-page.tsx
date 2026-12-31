@@ -2,75 +2,83 @@
 
 import * as React from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { Award, BookOpen, GraduationCap, Play, Trophy } from "lucide-react";
-import { toast } from "sonner";
+import { Play } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
+import { CourseThumbnail } from "@/components/course-thumbnail";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
 import { MetricCard } from "@/components/metric-card";
 import { PageHeader } from "@/components/page-header";
+import { Pager } from "@/components/pager";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { learnerApi } from "@/lib/api";
-import { queryKeys } from "@/lib/query-keys";
+import { CertificateDialog } from "@/features/learner/certificate-dialog";
+import { emptyPage, learnerApi } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/config";
 import { percent } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
+import type { Enrollment } from "@/lib/types";
 
+function EnrollmentCard({ enrollment }: { enrollment: Enrollment }) {
+  const progress = Number(enrollment.progressPercent ?? 0);
+  const completed = enrollment.status === "COMPLETED";
+  const title = enrollment.courseTitle ?? "Course";
+
+  return (
+    <article className="course-card sticker flex flex-col overflow-hidden sm:flex-row">
+      <div className="relative aspect-2/1 shrink-0 overflow-hidden border-stroke bg-muted max-sm:border-b-2 sm:aspect-auto sm:w-[34%] sm:border-r-2">
+        <CourseThumbnail src={enrollment.courseThumbnailUrl} title={title} sizes="(min-width: 640px) 190px, 92vw" className="course-card-image" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="line-clamp-2 text-lg leading-snug font-extrabold">{title}</h2>
+            {enrollment.instructorName ? <p className="mt-0.5 text-[13px] text-muted-foreground">{enrollment.instructorName}</p> : null}
+          </div>
+          <StatusBadge status={enrollment.status} className="shrink-0" />
+        </div>
+        <div className="mt-auto grid gap-1.5">
+          <Progress value={progress} aria-label={`${title}: progress`} />
+          <p className="text-[13px] font-medium text-muted-foreground">{percent(progress)} complete</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button asChild size="sm">
+            <Link href={`/learn/${enrollment.id}`}>
+              <Play aria-hidden="true" /> {completed ? "Review" : progress > 0 ? "Resume" : "Start"}
+            </Link>
+          </Button>
+          {completed ? <CertificateDialog enrollmentId={enrollment.id} /> : null}
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export function LearnerDashboardPage() {
+  const [pageIndex, setPageIndex] = React.useState(0);
+  const filters = { page: pageIndex, size: PAGE_SIZE };
   const dashboard = useQuery({
     queryKey: queryKeys.learningDashboard,
     queryFn: () => learnerApi.dashboard(),
   });
-
   const enrollments = useQuery({
-    queryKey: queryKeys.enrollments("me"),
-    queryFn: () => learnerApi.enrollments({ page: 0, size: 50 }),
+    queryKey: queryKeys.enrollments("me", filters),
+    queryFn: () => learnerApi.enrollments(filters),
   });
 
-  const page = enrollments.data ?? {
-    content: [],
-    page: 0,
-    size: 0,
-    totalElements: 0,
-    totalPages: 0,
-    first: true,
-    last: true,
-  };
-
-  const active =
-    dashboard.data?.inProgress ?? page.content.filter((item) => item.status === "ACTIVE").length;
-  const completed =
-    dashboard.data?.completed ?? page.content.filter((item) => item.status === "COMPLETED").length;
-  const totalEnrolled = dashboard.data?.totalEnrolled ?? page.totalElements;
-
-  const handleDownloadCertificate = async (enrollmentId: number) => {
-    try {
-      const result = await learnerApi.certificate(enrollmentId);
-      if (result.url) {
-        window.open(result.url, "_blank");
-      } else {
-        toast.error("Certificate is not ready or has no download URL");
-      }
-    } catch (error) {
-      toast.error("Failed to fetch certificate: " + (error as Error).message);
-    }
-  };
+  const page = enrollments.data ?? emptyPage<Enrollment>();
+  const error = enrollments.error ?? dashboard.error;
 
   return (
     <AppShell>
-      <PageHeader
-        title="Learning Dashboard"
-        description="Track your course completions and certificate achievements."
-      />
+      <PageHeader title="Learning dashboard" description="Pick a course and carry on where you stopped." />
 
-      {enrollments.isLoading || dashboard.isLoading ? <PageSkeleton rows={4} /> : null}
-      {enrollments.isError || dashboard.isError ? (
+      {!error && (enrollments.isLoading || dashboard.isLoading) ? <PageSkeleton rows={4} /> : null}
+      {error ? (
         <ErrorState
-          message={(enrollments.error as Error)?.message || (dashboard.error as Error)?.message}
+          message={error.message}
           onRetry={() => {
             enrollments.refetch();
             dashboard.refetch();
@@ -78,92 +86,37 @@ export function LearnerDashboardPage() {
         />
       ) : null}
 
-      {enrollments.isSuccess ? (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <MetricCard title="Active Course(s)" value={active} icon={GraduationCap} />
-            <MetricCard title="Completed Course(s)" value={completed} icon={Trophy} />
-            <MetricCard title="Total Enrolled" value={totalEnrolled} icon={BookOpen} />
+      {enrollments.isSuccess && dashboard.isSuccess ? (
+        <>
+          <div className="grid grid-cols-3 gap-3 sm:gap-5">
+            <MetricCard title="Active courses" value={dashboard.data.inProgress ?? 0} badge="flame" color="#ff6b6b" />
+            <MetricCard title="Completed" value={dashboard.data.completed ?? 0} badge="cup" color="#3ddc97" />
+            <MetricCard title="Total enrolled" value={dashboard.data.totalEnrolled ?? page.totalElements} badge="pencil" color="#ffd23f" />
           </div>
 
           {page.content.length === 0 ? (
             <EmptyState
-              title="No enrollments yet"
-              message="Get started by selecting from our wide range of published courses."
+              who="bulb"
+              mood="surprised"
+              title="No courses here yet"
+              message="Find something you want to be good at. Your courses and progress show up here."
               action={
                 <Button asChild>
-                  <Link href="/">Explore Catalog</Link>
+                  <Link href="/">Browse courses</Link>
                 </Button>
               }
             />
           ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {page.content.map((enrollment, index) => (
-                <Card key={enrollment.id} className="overflow-hidden">
-                  <CardContent className="flex gap-4 p-4">
-                    <div className="relative hidden aspect-video w-36 shrink-0 overflow-hidden rounded-md bg-muted sm:block">
-                      {enrollment.courseThumbnailUrl ? (
-                        <Image
-                          src={enrollment.courseThumbnailUrl}
-                          alt={enrollment.courseTitle ?? "Course"}
-                          fill
-                          sizes="144px"
-                          priority={index < 2}
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-muted-foreground">
-                          <BookOpen className="h-6 w-6" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <h3 className="font-semibold text-sm sm:text-base truncate">
-                            {enrollment.courseTitle}
-                          </h3>
-                          <p className="text-xs text-muted-foreground">
-                            {enrollment.instructorName ?? "Skillora Instructor"}
-                          </p>
-                        </div>
-                        <StatusBadge status={enrollment.status} />
-                      </div>
-
-                      <div className="space-y-1">
-                        <Progress value={Number(enrollment.progressPercent ?? 0)} />
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{percent(Number(enrollment.progressPercent ?? 0))} complete</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        {enrollment.status === "COMPLETED" ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDownloadCertificate(enrollment.id)}
-                          >
-                            <Award className="mr-2 h-4 w-4" />
-                            Certificate
-                          </Button>
-                        ) : (
-                          <div />
-                        )}
-                        <Button asChild size="sm">
-                          <Link href={`/learn/${enrollment.id}`}>
-                            <Play className="mr-2 h-3.5 w-3.5" />
-                            Resume
-                          </Link>
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+            <div>
+              <div className="grid gap-6 lg:grid-cols-2">
+                {page.content.map((enrollment) => (
+                  <EnrollmentCard key={enrollment.id} enrollment={enrollment} />
+                ))}
+              </div>
+              <Pager page={page} onPageChange={setPageIndex} />
             </div>
           )}
-        </div>
+        </>
       ) : null}
     </AppShell>
   );

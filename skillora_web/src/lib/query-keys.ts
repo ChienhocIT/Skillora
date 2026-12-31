@@ -23,6 +23,7 @@ export const queryKeys = {
 
   /* Commerce */
   cart: ["cart"] as const,
+  cartCoupon: (code: string, courseIds: number[]) => ["cart-coupon", code, ...courseIds] as const,
   wishlist: ["wishlist"] as const,
   ordersRoot: ["orders"] as const,
   orders: (scope: string, filters?: Record<string, unknown>) =>

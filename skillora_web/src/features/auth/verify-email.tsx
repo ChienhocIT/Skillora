@@ -51,7 +51,7 @@ export function VerifyEmail({ token }: { token?: string }) {
       {verify.isError || !token ? (
         user ? <ResendVerificationButton /> : (
           <p className="text-sm text-muted-foreground">
-            <Link href="/login?next=/verify-email" className="text-primary hover:underline">Sign in</Link> to request a new link.
+            <Link href="/login?next=/verify-email" className="font-extrabold text-foreground underline decoration-gold decoration-[3px] underline-offset-4">Sign in</Link> to request a new link.
           </p>
         )
       ) : null}

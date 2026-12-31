@@ -4,11 +4,11 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { Mascot } from "@/components/art";
+import { Field } from "@/components/field";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { authApi, instructorApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -38,21 +38,20 @@ export function InstructorStatusNotice() {
   }
 
   return (
-    <Card>
-      <CardContent className="space-y-4 px-5">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <h2 className="font-semibold">Instructor review</h2>
-            <StatusBadge status={data.status} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {data.status === "PENDING" && !data.emailVerified ? unverifiedMessage : messages[data.status]}
-          </p>
-          {data.reviewReason ? <p className="text-sm">Reason: {data.reviewReason}</p> : null}
+    <section className="note grid gap-x-5 gap-y-4 p-5 sm:grid-cols-[1fr_auto]">
+      <div>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-extrabold">Instructor review</h2>
+          <StatusBadge status={data.status} />
         </div>
-        {data.status === "REJECTED" ? <ApplicationForm application={data} /> : null}
-      </CardContent>
-    </Card>
+        <p className="mt-1.5 max-w-[65ch] text-[15px] leading-6">
+          {data.status === "PENDING" && !data.emailVerified ? unverifiedMessage : messages[data.status]}
+        </p>
+        {data.reviewReason ? <p className="mt-2 text-[15px] font-extrabold">Reason: {data.reviewReason}</p> : null}
+      </div>
+      <Mascot who="owl" mood={data.status === "PENDING" ? "thinking" : "sad"} className="w-24 max-sm:hidden" />
+      {data.status === "REJECTED" ? <ApplicationForm application={data} /> : null}
+    </section>
   );
 }
 
@@ -77,22 +76,14 @@ function ApplicationForm({ application }: { application: InstructorApplication }
         submit.mutate();
       }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor="application-title">Instructor title</Label>
-        <Input id="application-title" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="application-expertise">Expertise</Label>
-        <Textarea
-          id="application-expertise"
-          value={expertise}
-          maxLength={500}
-          rows={3}
-          onChange={(event) => setExpertise(event.target.value)}
-        />
-      </div>
+      <Field label="Instructor title">
+        {(control) => <Input {...control} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />}
+      </Field>
+      <Field label="Expertise">
+        {(control) => <Textarea {...control} value={expertise} maxLength={500} rows={3} onChange={(event) => setExpertise(event.target.value)} />}
+      </Field>
       <Button type="submit" className="w-fit" disabled={!title.trim() || !expertise.trim() || submit.isPending}>
-        {submit.isPending ? "Sending" : "Send for review"}
+        Send for review
       </Button>
     </form>
   );

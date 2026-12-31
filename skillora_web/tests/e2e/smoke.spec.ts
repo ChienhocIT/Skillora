@@ -762,3 +762,51 @@ test("named notification events refresh the list and reconnect after a closed st
   await expect.poll(() => listRequests).toBeGreaterThan(1);
   await expect(page.getByText("Notification received")).toBeVisible();
 });
+
+test("a lesson cannot be saved before its text has loaded", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["INSTRUCTOR"])]);
+  const lesson = { id: 43, sectionId: 501, title: "Reading", type: "TEXT", durationSeconds: 60, orderIndex: 0, published: true };
+  const ok = (data: unknown) => ({ json: { success: true, data } });
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => { release = resolve; });
+  let saved: { content?: string } | null = null;
+  await page.route("**/api/backend/courses/101", (route) => route.fulfill(ok({ ...mockCourse, status: "DRAFT" })));
+  await page.route("**/api/backend/courses/101/sections", (route) => route.fulfill(ok([{ ...sectionsResponse[0], lessons: [lesson] }])));
+  await page.route("**/api/backend/lessons/43", async (route) => {
+    if (route.request().method() === "PUT") {
+      saved = route.request().postDataJSON();
+      return route.fulfill(ok(lesson));
+    }
+    await loaded;
+    return route.fulfill(ok({ ...lesson, content: "Keep this text" }));
+  });
+
+  await page.goto("/instructor/courses/101");
+  await page.getByText("Reading", { exact: true }).click();
+  // The API clears the text when a save arrives without it.
+  await expect(page.getByRole("button", { name: "Save lesson" })).toHaveCount(0);
+  release();
+  await expect(page.getByLabel("Lesson text")).toHaveValue("Keep this text");
+  await page.getByRole("button", { name: "Save lesson" }).click();
+  await expect.poll(() => saved?.content).toBe("Keep this text");
+});
+
+test("editing a coupon without a limit does not add one", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["ADMIN"])]);
+  const coupon = { id: 9, code: "FOREVER", name: "No limit", discountType: "PERCENT", discountValue: 10, maxUses: null, usedCount: 4, minOrderAmount: 0, active: true };
+  let saved: { name?: string; maxUses?: number | null } | null = null;
+  await page.route("**/api/backend/admin/coupons**", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { success: true, data: { content: [coupon], page: 0, size: 20, totalElements: 1, totalPages: 1, first: true, last: true } } });
+    }
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: { success: true, data: coupon } });
+  });
+
+  await page.goto("/admin/coupons");
+  await page.getByRole("button", { name: "Edit FOREVER" }).click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Still no limit");
+  await page.getByRole("dialog").getByRole("button", { name: /save/i }).click();
+  await expect.poll(() => saved?.name).toBe("Still no limit");
+  expect(saved!.maxUses).toBeNull();
+});

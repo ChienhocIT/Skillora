@@ -1,50 +1,39 @@
-"use client";
-
 import Link from "next/link";
 
-import { MarketplaceHeader } from "@/components/marketplace-header";
 import { BrandLogo } from "@/components/brand-logo";
+import { MarketplaceHeader } from "@/components/marketplace-header";
+import { cn } from "@/lib/utils";
 
-export function MarketplaceLayout({ children }: { children: React.ReactNode }) {
+const footerLinks = [
+  { href: "/help", label: "Help" },
+  { href: "/terms", label: "Terms" },
+  { href: "/privacy", label: "Privacy" },
+];
+
+/** `contained` gives the page the standard width and spacing. Turn it off for full-bleed pages. */
+export function MarketplaceLayout({ children, contained = true }: { children: React.ReactNode; contained?: boolean }) {
   return (
-    <div className="app-surface flex min-h-[100dvh] flex-col bg-background">
+    <div className="flex min-h-[100dvh] flex-col">
       <MarketplaceHeader />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" className={cn("flex-1", contained && "wrap grid content-start gap-7 pt-7 pb-16 md:pt-9")}>
         {children}
       </main>
-      <footer className="border-t bg-muted/40">
-        <div className="mx-auto grid max-w-[1400px] gap-8 px-4 py-10 md:grid-cols-[1fr_auto] md:px-6 lg:px-10">
-          <div>
-            <BrandLogo href="/" size="md" />
-            <p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">
-              Make room for what you want to learn next.
-            </p>
-          </div>
-          <nav
-            className="flex flex-wrap items-start gap-x-8 gap-y-4 text-sm font-medium"
-            aria-label="Footer"
-          >
-            <Link
-              href="/terms"
-              className="transition-colors hover:text-foreground"
-            >
-              Terms
-            </Link>
-            <Link
-              href="/privacy"
-              className="transition-colors hover:text-foreground"
-            >
-              Privacy
-            </Link>
-            <Link
-              href="/help"
-              className="transition-colors hover:text-foreground"
-            >
-              Help
-            </Link>
+      <footer className="border-t-2 border-stroke bg-card">
+        <div className="wrap flex flex-wrap items-center gap-x-8 gap-y-4 py-8">
+          <BrandLogo href="/" />
+          <nav className="flex flex-wrap gap-x-6" aria-label="Footer">
+            {footerLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="py-2.5 text-sm font-extrabold decoration-gold decoration-[3px] underline-offset-4 hover:underline"
+              >
+                {link.label}
+              </Link>
+            ))}
           </nav>
-          <p className="text-xs text-muted-foreground md:col-span-2">
-            &copy; {new Date().getFullYear()} Skillora. All rights reserved.
+          <p className="text-[13px] text-muted-foreground sm:ml-auto">
+            &copy; {new Date().getFullYear()} Skillora. Learn, teach, grow.
           </p>
         </div>
       </footer>

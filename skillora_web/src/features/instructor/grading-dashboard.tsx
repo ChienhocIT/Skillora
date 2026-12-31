@@ -2,378 +2,249 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
+import { EmptyState, ErrorState } from "@/components/data-state";
+import { Field } from "@/components/field";
 import { PageHeader } from "@/components/page-header";
+import { Pager } from "@/components/pager";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { courseApi, instructorApi } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
+import { externalUrl } from "@/lib/safe-url";
 import type { AssignmentSubmission } from "@/lib/types";
 
 export function GradingPage() {
-  const queryClient = useQueryClient();
-  const [selectedCourseId, setSelectedCourseId] = React.useState<string>("");
-  const [selectedAssignmentId, setSelectedAssignmentId] = React.useState<string>("");
+  const [courseId, setCourseId] = React.useState("");
+  const [assignmentId, setAssignmentId] = React.useState("");
   const [status, setStatus] = React.useState("ALL");
   const [page, setPage] = React.useState(0);
 
-  const handleCourseChange = (val: string) => {
-    setSelectedCourseId(val);
-    setSelectedAssignmentId("");
-    setPage(0);
-  };
-
-  // 1. Fetch instructor's courses
-  const myCourses = useQuery({
+  const courses = useQuery({
     queryKey: queryKeys.instructorCourses(),
     queryFn: () => instructorApi.myCourses({ page: 0, size: 100 }),
   });
-
-  // 2. Fetch sections & lessons to find assignment IDs for the selected course
-  const courseIdNum = selectedCourseId ? Number(selectedCourseId) : undefined;
   const sections = useQuery({
-    queryKey: queryKeys.builderSections(courseIdNum!),
-    queryFn: () => courseApi.getSections(courseIdNum!),
-    enabled: Boolean(courseIdNum),
+    queryKey: queryKeys.builderSections(Number(courseId)),
+    queryFn: () => courseApi.getSections(Number(courseId)),
+    enabled: Boolean(courseId),
   });
-
-  // Extract all assignments from lessons
-  const assignmentsList = React.useMemo(() => {
-    if (!sections.data) return [];
-    const found: Array<{ id: number; title: string }> = [];
-    sections.data.forEach((section) => {
-      section.lessons?.forEach((lesson) => {
-        if (lesson.assignmentId) {
-          found.push({
-            id: lesson.assignmentId,
-            title: lesson.title ? `Assignment: ${lesson.title}` : `Assignment #${lesson.assignmentId}`,
-          });
-        }
-      });
-    });
-    return found;
-  }, [sections.data]);
-
-  // 3. Fetch submissions for the selected assignment
-  const assignmentIdNum = selectedAssignmentId ? Number(selectedAssignmentId) : undefined;
+  const assignments = (sections.data ?? []).flatMap((section) => section.lessons ?? []).filter((lesson) => lesson.assignmentId);
   const submissions = useQuery({
-    queryKey: ["assignment-submissions", assignmentIdNum, status, page],
-    queryFn: () =>
-      instructorApi.getSubmissions(assignmentIdNum!, {
-        status: status === "ALL" ? undefined : status,
-        page,
-        size: 20,
-      }),
-    enabled: Boolean(assignmentIdNum),
+    queryKey: ["assignment-submissions", assignmentId, status, page],
+    queryFn: () => instructorApi.getSubmissions(Number(assignmentId), { status: status === "ALL" ? undefined : status, page, size: 20 }),
+    enabled: Boolean(assignmentId),
   });
-
-  const grade = useMutation({
-    mutationFn: ({ id, score, passed, feedback }: { id: number; score: number; passed: boolean; feedback: string }) =>
-      instructorApi.gradeSubmission(id, { status: "GRADED", score, passed, feedback }),
-    onSuccess: () => {
-      toast.success("Submission graded");
-      queryClient.invalidateQueries({
-        queryKey: ["assignment-submissions", assignmentIdNum],
-      });
-    },
-    onError: (error) => toast.error((error as Error).message),
-  });
-
-  const returnForRevision = useMutation({
-    mutationFn: ({ id, feedback }: { id: number; feedback: string }) =>
-      instructorApi.gradeSubmission(id, { status: "RETURNED", feedback }),
-    onSuccess: () => {
-      toast.success("Submission returned for revision");
-      queryClient.invalidateQueries({ queryKey: ["assignment-submissions", assignmentIdNum] });
-    },
-    onError: (error) => toast.error((error as Error).message),
-  });
-
-  const courseList = myCourses.data?.content ?? [];
-  const submissionList = submissions.data?.content ?? [];
+  const failed = courses.isError ? courses : sections.isError ? sections : submissions.isError ? submissions : null;
 
   return (
     <AppShell>
-      <PageHeader
-        title="Grading Queue"
-        description="Select a course and lesson assignment below to review and grade student homework."
-      />
+      <PageHeader title="Grading" description="Pick an assignment, read the work, then grade it or send it back with notes." />
 
-      {/* Select selectors */}
-      <Card className="mb-6 bg-card/90">
-        <CardContent className="grid gap-4 p-5 sm:grid-cols-3 items-end">
-          <div className="grid gap-2">
-            <Label>Course</Label>
-            {myCourses.isLoading ? (
-              <div className="h-10 bg-muted animate-pulse rounded-md" />
-            ) : (
-              <Select value={selectedCourseId} onValueChange={handleCourseChange}>
-                <SelectTrigger>
+      <Card>
+        <CardContent className="grid gap-5 sm:grid-cols-3">
+          <Field label="Course">
+            {(control) => (
+              <Select
+                value={courseId}
+                disabled={courses.isLoading}
+                onValueChange={(value) => {
+                  setCourseId(value);
+                  setAssignmentId("");
+                  setPage(0);
+                }}
+              >
+                <SelectTrigger {...control} className="w-full">
                   <SelectValue placeholder="Select course..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {courseList.map((c) => (
-                    <SelectItem key={c.id} value={String(c.id)}>
-                      {c.title}
+                  {courses.data?.content.map((course) => (
+                    <SelectItem key={course.id} value={String(course.id)}>
+                      {course.title}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Assignment Task</Label>
-            {sections.isFetching ? (
-              <div className="h-10 bg-muted animate-pulse rounded-md" />
-            ) : (
+          </Field>
+          <Field label="Assignment">
+            {(control) => (
               <Select
-                value={selectedAssignmentId}
+                value={assignmentId}
+                disabled={!assignments.length}
                 onValueChange={(value) => {
-                  setSelectedAssignmentId(value);
+                  setAssignmentId(value);
                   setPage(0);
                 }}
-                disabled={!selectedCourseId || assignmentsList.length === 0}
               >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      !selectedCourseId
-                        ? "Choose a course first"
-                        : assignmentsList.length === 0
-                          ? "No assignments in this course"
-                          : "Select assignment..."
-                    }
-                  />
+                <SelectTrigger {...control} className="w-full">
+                  <SelectValue placeholder={!courseId ? "Pick a course first" : sections.isSuccess && !assignments.length ? "None in this course" : "Select assignment..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  {assignmentsList.map((a) => (
-                    <SelectItem key={a.id} value={String(a.id)}>
-                      {a.title}
+                  {assignments.map((lesson) => (
+                    <SelectItem key={lesson.assignmentId} value={String(lesson.assignmentId)}>
+                      Assignment: {lesson.title}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Status</Label>
-            <Select value={status} onValueChange={(value) => { setStatus(value); setPage(0); }}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All statuses</SelectItem>
-                <SelectItem value="SUBMITTED">Submitted</SelectItem>
-                <SelectItem value="GRADED">Graded</SelectItem>
-                <SelectItem value="RETURNED">Returned</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          </Field>
+          <Field label="Status">
+            {(control) => (
+              <Select
+                value={status}
+                onValueChange={(value) => {
+                  setStatus(value);
+                  setPage(0);
+                }}
+              >
+                <SelectTrigger {...control} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All statuses</SelectItem>
+                  <SelectItem value="SUBMITTED">Submitted</SelectItem>
+                  <SelectItem value="GRADED">Graded</SelectItem>
+                  <SelectItem value="RETURNED">Returned</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
         </CardContent>
       </Card>
 
-      {!selectedCourseId ? (
+      {failed ? <ErrorState message={failed.error?.message} onRetry={() => failed.refetch()} /> : null}
+      {!failed && !assignmentId ? (
+        courseId && sections.isSuccess && !assignments.length ? (
+          <EmptyState title="No assignments in this course" message="Add an assignment to a lesson in the course builder. Work from learners then shows up here." />
+        ) : (
+          <EmptyState who="pencil" mood="happy" title="Nothing on the desk yet" message={courseId ? "Pick an assignment to see the work." : "Pick one of your courses to begin."} />
+        )
+      ) : null}
+      {submissions.isLoading ? <Skeleton className="h-60" /> : null}
+      {submissions.isSuccess && !submissions.data.content.length ? (
         <EmptyState
-          title="Choose a course to start grading"
-          message="Pick one of your courses above. Skillora will then show the assignments that currently accept learner submissions."
+          mood="sleeping"
+          title="No work to read"
+          message={status === "ALL" ? "Learners have not handed in this assignment yet." : "No submission has this status."}
         />
       ) : null}
-
-      {selectedCourseId && !selectedAssignmentId && assignmentsList.length === 0 && !sections.isFetching ? (
-        <EmptyState
-          title="No assignments in this course"
-          message="Add an assignment to a lesson in the course builder before grading submissions here."
-        />
-      ) : null}
-
-      {selectedCourseId && assignmentsList.length > 0 && !selectedAssignmentId ? (
-        <EmptyState
-          title="Select an assignment"
-          message="Choose an assignment task above to review submitted work, leave feedback, and return scores."
-        />
-      ) : null}
-
-      {/* Loading state for submissions */}
-      {submissions.isFetching ? <PageSkeleton rows={4} /> : null}
-
-      {/* Error state */}
-      {submissions.isError ? (
-        <ErrorState
-          message={(submissions.error as Error).message}
-          onRetry={() => submissions.refetch()}
-        />
-      ) : null}
-
-      {/* Empty State */}
-      {selectedAssignmentId && submissionList.length === 0 && submissions.isSuccess ? (
-        <EmptyState
-          title="No submissions yet"
-          message="Students have not uploaded any solutions for this assignment task."
-        />
-      ) : null}
-
-      {/* Submissions Table */}
-      {selectedAssignmentId && submissionList.length > 0 ? (
-        <div className="space-y-4">
-          <Card>
+      {submissions.data?.content.length ? (
+        <Card>
+          <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Submission Content</TableHead>
-                  <TableHead>Submitted At</TableHead>
+                  <TableHead>Learner</TableHead>
+                  <TableHead>Work</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-[300px]">Grade & Feedback</TableHead>
+                  <TableHead className="w-[21rem]">Grade and notes</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {submissionList.map((sub) => (
-                  <SubmissionGradeRow
-                    key={sub.id}
-                    submission={sub}
-                    onGrade={(score, feedback, passed) =>
-                      grade.mutate({ id: sub.id, score, feedback, passed })
-                    }
-                    onReturn={(feedback) => returnForRevision.mutate({ id: sub.id, feedback })}
-                    isSubmitting={grade.isPending || returnForRevision.isPending}
-                  />
+                {submissions.data.content.map((submission) => (
+                  <SubmissionRow key={submission.id} submission={submission} />
                 ))}
               </TableBody>
             </Table>
-          </Card>
-          {submissions.data && submissions.data.totalPages > 1 ? (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-muted-foreground">
-                Page {submissions.data.page + 1} of {submissions.data.totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={submissions.data.first} onClick={() => setPage((value) => Math.max(0, value - 1))}>
-                  Previous
-                </Button>
-                <Button variant="outline" size="sm" disabled={submissions.data.last} onClick={() => setPage((value) => value + 1)}>
-                  Next
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </div>
+          </CardContent>
+        </Card>
       ) : null}
+      {submissions.data ? <Pager page={submissions.data} onPageChange={setPage} /> : null}
     </AppShell>
   );
 }
 
-function SubmissionGradeRow({
-  submission,
-  onGrade,
-  onReturn,
-  isSubmitting,
-}: {
-  submission: AssignmentSubmission;
-  onGrade: (score: number, feedback: string, passed: boolean) => void;
-  onReturn: (feedback: string) => void;
-  isSubmitting: boolean;
-}) {
+function SubmissionRow({ submission }: { submission: AssignmentSubmission }) {
+  const queryClient = useQueryClient();
   const [score, setScore] = React.useState(String(submission.score ?? ""));
   const [feedback, setFeedback] = React.useState(submission.feedback ?? "");
-  const [decision, setDecision] = React.useState(submission.passed == null ? "unset" : submission.passed ? "pass" : "fail");
+  const [decision, setDecision] = React.useState(submission.passed == null ? "" : submission.passed ? "pass" : "fail");
+  const grade = useMutation({
+    mutationFn: (body: Parameters<typeof instructorApi.gradeSubmission>[1]) => instructorApi.gradeSubmission(submission.id, body),
+    onSuccess: (_, body) => {
+      toast.success(body.status === "GRADED" ? "Submission graded" : "Submission returned for revision");
+      queryClient.invalidateQueries({ queryKey: ["assignment-submissions"] });
+    },
+    onError: (error) => toast.error((error as Error).message),
+  });
+  const learner = submission.studentName ?? `Learner ${submission.userId}`;
+  const file = externalUrl(submission.fileUrl);
 
   return (
-    <TableRow>
-      <TableCell className="font-semibold">
-        {submission.studentName ?? `Student #${submission.userId}`}
+    <TableRow className="align-top">
+      <TableCell data-label="Learner">
+        <div>
+          <p className="font-extrabold">{learner}</p>
+          <p className="text-[13px] text-muted-foreground">{formatDate(submission.submittedAt)}</p>
+          {submission.late ? <p className="text-[13px] font-extrabold text-destructive">Late</p> : null}
+        </div>
       </TableCell>
-      <TableCell className="max-w-[320px]">
-        {submission.content ? (
-          <p className="text-sm text-foreground break-words line-clamp-3 whitespace-pre-wrap">
-            {submission.content}
-          </p>
-        ) : null}
-        {submission.fileUrl ? (
-          <Button asChild variant="link" className="p-0 h-auto text-xs text-primary mt-1">
-            <a href={submission.fileUrl} target="_blank" rel="noopener noreferrer">
-              View attached file
-            </a>
-          </Button>
-        ) : null}
-      </TableCell>
-      <TableCell className="text-muted-foreground">{formatDate(submission.submittedAt)}</TableCell>
-      <TableCell>
-        <StatusBadge status={submission.status} />
-      </TableCell>
-      <TableCell>
-        <div className="grid gap-2 py-2">
-          <Select value={decision} onValueChange={setDecision}>
-            <SelectTrigger aria-label={`Pass decision for ${submission.studentName ?? submission.userId}`}>
-              <SelectValue placeholder="Choose pass or fail" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unset">Choose pass or fail</SelectItem>
-              <SelectItem value="pass">Pass</SelectItem>
-              <SelectItem value="fail">Fail</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="flex gap-2">
-            <div className="grid gap-1 flex-1">
-              <Label className="text-[10px] text-muted-foreground">Score</Label>
-              <Input
-                type="number"
-                min="0"
-                value={score}
-                onChange={(e) => setScore(e.target.value)}
-                placeholder="0"
-                className="h-8"
-              />
-            </div>
-            <div className="grid gap-1 flex-[3]">
-              <Label className="text-[10px] text-muted-foreground">Feedback notes</Label>
-              <Input
-                value={feedback}
-                onChange={(e) => setFeedback(e.target.value)}
-                placeholder="Clear explanation, next step, or correction"
-                className="h-8"
-              />
-            </div>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => onGrade(Number(score), feedback, decision === "pass")}
-            disabled={!score || decision === "unset" || isSubmitting}
-            className="w-full h-8"
-          >
-            <Send className="mr-1.5 h-3.5 w-3.5" />
-            Grade
-          </Button>
-          {submission.status !== "RETURNED" && submission.passed !== true ? (
-            <Button size="sm" variant="outline" onClick={() => onReturn(feedback)} disabled={!feedback.trim() || isSubmitting}>
-              Return for revision
+      <TableCell data-label="Work" className="whitespace-normal">
+        <div className="max-w-[46ch] min-w-0">
+          {submission.content ? <p className="max-h-60 overflow-y-auto leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{submission.content}</p> : null}
+          {file ? (
+            <Button asChild variant="link" className="px-0">
+              <a href={file} target="_blank" rel="noopener noreferrer">
+                Open the attached link
+              </a>
             </Button>
+          ) : submission.fileUrl ? (
+            <p className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">Link not opened, it is not a web address: {submission.fileUrl}</p>
           ) : null}
         </div>
+      </TableCell>
+      <TableCell data-label="Status">
+        <StatusBadge status={submission.status} />
+      </TableCell>
+      <TableCell data-label="" className="max-md:text-left">
+        <form
+          className="grid w-full gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            grade.mutate({ status: "GRADED", score: Number(score), passed: decision === "pass", feedback });
+          }}
+        >
+          <div className="grid grid-cols-[1fr_6rem] gap-3">
+            <Select value={decision} onValueChange={setDecision}>
+              <SelectTrigger aria-label={`Result for ${learner}`} className="w-full">
+                <SelectValue placeholder="Pass or fail" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pass">Pass</SelectItem>
+                <SelectItem value="fail">Fail</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input type="number" min="0" aria-label={`Score for ${learner}`} value={score} onChange={(event) => setScore(event.target.value)} placeholder="Score" />
+          </div>
+          <Textarea
+            aria-label={`Notes for ${learner}`}
+            rows={2}
+            value={feedback}
+            onChange={(event) => setFeedback(event.target.value)}
+            placeholder="What works, and what to do next"
+          />
+          <div className="flex flex-wrap gap-2.5">
+            <Button type="submit" size="sm" disabled={!score || !decision || grade.isPending}>
+              Grade
+            </Button>
+            {submission.status !== "RETURNED" && submission.passed !== true ? (
+              <Button type="button" size="sm" variant="outline" disabled={!feedback.trim() || grade.isPending} onClick={() => grade.mutate({ status: "RETURNED", feedback })}>
+                Return for revision
+              </Button>
+            ) : null}
+          </div>
+        </form>
       </TableCell>
     </TableRow>
   );

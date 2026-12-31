@@ -1,3 +1,5 @@
+> Replaced on 1 January 2027 by the sticker kit: [skillora_web/DESIGN.md](../../skillora_web/DESIGN.md). The text below is the October 2026 design, kept as history.
+
 # Skillora marketplace redesign
 
 ## Brief and audit, 29 October 2026

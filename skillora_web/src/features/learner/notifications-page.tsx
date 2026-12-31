@@ -2,18 +2,20 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckSquare } from "lucide-react";
+import { Bell, Check, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { Pager } from "@/components/pager";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { notificationApi } from "@/lib/api";
+import { emptyPage, notificationApi } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
+import { externalUrl, internalPath } from "@/lib/safe-url";
+import type { NotificationItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function NotificationsPage() {
   const queryClient = useQueryClient();
@@ -55,132 +57,88 @@ export function NotificationsPage() {
     onError: (error) => toast.error((error as Error).message),
   });
 
-  const pageData = notifications.data ?? {
-    content: [],
-    page: 0,
-    size: 0,
-    totalElements: 0,
-    totalPages: 0,
-    first: true,
-    last: true,
-  };
-
+  const pageData = notifications.data ?? emptyPage<NotificationItem>();
   const list = pageData.content;
-  const unreadCount = list.filter((n) => !n.read).length;
+  const hasUnread = list.some((item) => !item.read);
 
   return (
     <AppShell>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <PageHeader
-          title="Notifications"
-          description={`You have ${unreadCount} unread message${unreadCount !== 1 ? "s" : ""}.`}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant={unreadOnly ? "default" : "outline"}
-            size="sm"
-            onClick={() => {
-              setUnreadOnly((value) => !value);
-              setPage(0);
-            }}
-          >
-            {unreadOnly ? "Showing unread" : "Unread only"}
-          </Button>
-          {unreadCount > 0 ? (
+      <PageHeader
+        title="Notifications"
+        description="News about your courses, orders and submissions."
+        actions={
+          <>
             <Button
-              variant="outline"
-              size="sm"
-              onClick={() => markAllRead.mutate()}
-              disabled={markAllRead.isPending}
+              variant={unreadOnly ? "default" : "outline"}
+              aria-pressed={unreadOnly}
+              onClick={() => {
+                setUnreadOnly((value) => !value);
+                setPage(0);
+              }}
             >
-              <CheckSquare className="mr-2 h-4 w-4" />
-              Mark All Read
+              Unread only
             </Button>
-          ) : null}
-        </div>
-      </div>
+            {hasUnread ? (
+              <Button variant="outline" onClick={() => markAllRead.mutate()} disabled={markAllRead.isPending}>
+                <CheckCheck aria-hidden="true" /> Mark all read
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {notifications.isLoading ? <PageSkeleton rows={5} /> : null}
-      {notifications.isError ? (
-        <ErrorState
-          message={(notifications.error as Error).message}
-          onRetry={() => notifications.refetch()}
-        />
-      ) : null}
-
+      {notifications.isError ? <ErrorState message={notifications.error.message} onRetry={() => notifications.refetch()} /> : null}
       {notifications.isSuccess && list.length === 0 ? (
         <EmptyState
+          who="bulb"
+          mood="sleeping"
           title="All caught up"
-          message="No notifications or updates for your account at this time."
+          message={unreadOnly ? "You have read everything." : "When something happens in your courses, you will see it here."}
         />
       ) : null}
 
       {list.length > 0 ? (
-        <div className="grid gap-3">
-          {list.map((item) => (
-            <Card key={item.id} className={item.read ? "bg-card" : "bg-primary/5 border-primary/20"}>
-              <CardContent className="flex items-start justify-between gap-4 p-4">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-sm sm:text-base">{item.title ?? "Update"}</p>
-                    {!item.read ? (
-                      <Badge className="bg-primary hover:bg-primary/95 text-[10px] h-4 py-0">
-                        New
-                      </Badge>
+        <div>
+          <ul className="grid gap-4">
+            {list.map((item) => {
+              const link = internalPath(item.linkUrl) ?? externalUrl(item.linkUrl);
+              return (
+                <li key={item.id} className={cn("sticker flex items-start gap-4 p-4 sm:px-5", item.read && "shadow-none")}>
+                  <span className={cn("coin size-10", item.read ? "bg-muted" : "-rotate-6 bg-gold text-coal")}>
+                    <Bell aria-hidden="true" className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base leading-snug font-extrabold">
+                      {item.title ?? "Update"}
+                      {!item.read ? <span className="sr-only"> (unread)</span> : null}
+                    </p>
+                    <p className="mt-1 text-[15px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.content ?? item.message}</p>
+                    <p className="mt-1.5 text-[13px] text-muted-foreground">
+                      <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
+                    </p>
+                    {link ? (
+                      <Button asChild variant="link" size="sm" className="px-0">
+                        <a href={link}>Open</a>
+                      </Button>
                     ) : null}
                   </div>
-                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{item.content ?? item.message}</p>
-                  {item.linkUrl ? (
-                    <a
-                      href={item.linkUrl}
-                      className="inline-flex text-xs font-medium text-primary hover:underline"
+                  {!item.read ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Mark "${item.title ?? "Update"}" as read`}
+                      onClick={() => markRead.mutate(item.id)}
+                      disabled={markRead.isPending}
                     >
-                      Open related item
-                    </a>
+                      <Check aria-hidden="true" strokeWidth={3} />
+                    </Button>
                   ) : null}
-                  <p className="text-xs text-muted-foreground pt-1">{formatDate(item.createdAt)}</p>
-                </div>
-                {!item.read ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 text-xs shrink-0"
-                    onClick={() => markRead.mutate(item.id)}
-                    disabled={markRead.isPending}
-                  >
-                    <Check className="h-4 w-4 mr-1" />
-                    Mark Read
-                  </Button>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : null}
-
-      {pageData.totalPages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            Page {pageData.page + 1} of {pageData.totalPages}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageData.first}
-              onClick={() => setPage((value) => Math.max(0, value - 1))}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageData.last}
-              onClick={() => setPage((value) => value + 1)}
-            >
-              Next
-            </Button>
-          </div>
+                </li>
+              );
+            })}
+          </ul>
+          <Pager page={pageData} onPageChange={setPage} />
         </div>
       ) : null}
     </AppShell>

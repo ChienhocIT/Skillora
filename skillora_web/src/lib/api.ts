@@ -83,6 +83,7 @@ export function emptyPage<T>(): PageResponse<T> {
 /* ------------------------------------------------------------------ */
 
 import type {
+  Certificate,
   AuthResponse,
   User,
   Profile,
@@ -179,7 +180,7 @@ export const learnerApi = {
   markLessonProgress: (enrollmentId: number, lessonId: number, body: Record<string, unknown>) =>
     apiFetch(`/enrollments/${enrollmentId}/lessons/${lessonId}/progress`, { method: "PATCH", body }),
   certificate: (enrollmentId: number) =>
-    apiFetch<{ url?: string }>(`/enrollments/${enrollmentId}/certificate`),
+    apiFetch<Certificate>(`/enrollments/${enrollmentId}/certificate`),
   getLesson: (lessonId: number) => apiFetch<Lesson>(`/lessons/${lessonId}`),
   enroll: (courseId: number) => apiFetch("/courses/" + courseId + "/enroll", { method: "POST" }),
 };
@@ -215,7 +216,7 @@ export const commerceApi = {
   createPayment: (gateway: "vnpay" | "momo", orderId: number) =>
     apiFetch<PaymentCreateResponse>(`/payments/${gateway}/create`, { method: "POST", body: { orderId } }),
   validateCoupon: (code: string) =>
-    apiFetch<{ discountType: string; discountValue: number | string }>(
+    apiFetch<{ code: string; discountAmount: number | string; totalAmount: number | string }>(
       "/coupons/validate",
       { method: "POST", body: { code } },
     ),
