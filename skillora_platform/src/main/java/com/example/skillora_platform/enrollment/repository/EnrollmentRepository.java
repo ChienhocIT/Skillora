@@ -1,5 +1,6 @@
 package com.example.skillora_platform.enrollment.repository;
 
+import java.util.Collection;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -16,6 +17,8 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     boolean existsByUserIdAndCourseId(Long userId, Long courseId);
 
     boolean existsByUserIdAndCourseIdAndStatusNot(Long userId, Long courseId, EnrollmentStatus status);
+
+    boolean existsByCourseIdAndStatusIn(Long courseId, Collection<EnrollmentStatus> statuses);
 
     Optional<Enrollment> findByUserIdAndCourseId(Long userId, Long courseId);
 

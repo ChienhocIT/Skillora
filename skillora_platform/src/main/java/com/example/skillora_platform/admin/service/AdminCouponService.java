@@ -1,5 +1,7 @@
 package com.example.skillora_platform.admin.service;
 
+import java.util.Map;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -64,8 +66,8 @@ public class AdminCouponService {
 
         auditLogService.log(adminEmail, "COUPON", coupon.getId(), "CREATE_COUPON",
                 null,
-                "{\"code\":\"" + coupon.getCode() + "\",\"discountType\":\"" + coupon.getDiscountType()
-                        + "\",\"discountValue\":" + coupon.getDiscountValue() + "}",
+                auditLogService.toJson(Map.of("code", coupon.getCode(), "discountType", coupon.getDiscountType(),
+                        "discountValue", coupon.getDiscountValue())),
                 ipAddress, null);
 
         log.info("Admin {} created coupon {} (id={})", adminEmail, coupon.getCode(), coupon.getId());

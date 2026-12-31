@@ -57,7 +57,7 @@ public class CouponService {
         BigDecimal subtotal = cartService.subtotal(cart);
         String currency = cartService.currencyOrDefault(cart);
         AppliedCoupon appliedCoupon = previewCoupon(
-                request.getCode(), subtotal, actor, LocalDateTime.now());
+                request.getCode(), subtotal, currency, actor, LocalDateTime.now());
         Coupon coupon = appliedCoupon.coupon();
 
         return CouponValidationResponse.builder()
@@ -72,8 +72,9 @@ public class CouponService {
                 .build();
     }
 
-    private AppliedCoupon previewCoupon(String rawCode, BigDecimal subtotal, User actor, LocalDateTime now) {
-        return applyCoupon(findCoupon(rawCode, subtotal), subtotal, actor, now);
+    private AppliedCoupon previewCoupon(
+            String rawCode, BigDecimal subtotal, String currency, User actor, LocalDateTime now) {
+        return applyCoupon(findCoupon(rawCode, subtotal), subtotal, currency, actor, now);
     }
 
     /**
@@ -83,12 +84,13 @@ public class CouponService {
      * a snapshot taken before the lock was acquired.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AppliedCoupon reserveCoupon(String rawCode, BigDecimal subtotal, User actor, LocalDateTime now) {
+    public AppliedCoupon reserveCoupon(
+            String rawCode, BigDecimal subtotal, String currency, User actor, LocalDateTime now) {
         if (rawCode == null || rawCode.isBlank()) {
             return new AppliedCoupon(null, BigDecimal.ZERO, scale(subtotal));
         }
         Coupon coupon = lockCoupon(findCoupon(rawCode, subtotal).getId());
-        AppliedCoupon appliedCoupon = applyCoupon(coupon, subtotal, actor, now);
+        AppliedCoupon appliedCoupon = applyCoupon(coupon, subtotal, currency, actor, now);
         coupon.setUsedCount(coupon.getUsedCount() + 1);
         return appliedCoupon;
     }
@@ -125,10 +127,11 @@ public class CouponService {
                 .orElseThrow(() -> new ResourceNotFoundException("Coupon not found: " + code));
     }
 
-    private AppliedCoupon applyCoupon(Coupon coupon, BigDecimal subtotal, User actor, LocalDateTime now) {
+    private AppliedCoupon applyCoupon(
+            Coupon coupon, BigDecimal subtotal, String currency, User actor, LocalDateTime now) {
         validateCoupon(coupon, subtotal, actor, now);
 
-        BigDecimal discountAmount = calculateDiscount(coupon, subtotal);
+        BigDecimal discountAmount = calculateDiscount(coupon, subtotal, currency);
         BigDecimal totalAmount = subtotal.subtract(discountAmount).max(BigDecimal.ZERO);
         return new AppliedCoupon(coupon, scale(discountAmount), scale(totalAmount));
     }
@@ -155,14 +158,12 @@ public class CouponService {
         }
     }
 
-    private BigDecimal calculateDiscount(Coupon coupon, BigDecimal subtotal) {
-        BigDecimal discount;
-        if (coupon.getDiscountType() == DiscountType.PERCENT) {
-            discount = subtotal.multiply(coupon.getDiscountValue())
-                    .divide(ONE_HUNDRED, MONEY_SCALE, RoundingMode.HALF_UP);
-        } else {
-            discount = coupon.getDiscountValue();
-        }
+    /** VND has no smaller unit, and the payment gateways reject an amount that is not a whole number. */
+    private BigDecimal calculateDiscount(Coupon coupon, BigDecimal subtotal, String currency) {
+        int scale = "VND".equalsIgnoreCase(currency) ? 0 : MONEY_SCALE;
+        BigDecimal discount = coupon.getDiscountType() == DiscountType.PERCENT
+                ? subtotal.multiply(coupon.getDiscountValue()).divide(ONE_HUNDRED, scale, RoundingMode.HALF_UP)
+                : coupon.getDiscountValue().setScale(scale, RoundingMode.HALF_UP);
         return scale(discount.min(subtotal).max(BigDecimal.ZERO));
     }
 

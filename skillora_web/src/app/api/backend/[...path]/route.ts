@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACCESS_COOKIE, REFRESH_COOKIE, applyAuthCookies, clearAuth, type AuthPayload } from "@/lib/server-auth";
+import { ACCESS_COOKIE, REFRESH_COOKIE, applyAuthCookies, clearAuth, clientIpHeaders, type AuthPayload } from "@/lib/server-auth";
 
 const API_BASE_URL =
   process.env.API_BASE_URL?.replace(/\/$/, "") ??
@@ -29,6 +29,11 @@ function jsonError(message: string, status: number, errors?: string[]) {
   );
 }
 
+// Next.js decodes each segment, so an encoded slash or ".." could otherwise climb out of /api/v1.
+function isSafePath(path: string[]) {
+  return path.every((segment) => segment !== "." && segment !== ".." && !/[/\\]/.test(segment));
+}
+
 async function readBody(request: NextRequest) {
   if (request.method === "GET" || request.method === "HEAD") {
     return undefined;
@@ -55,7 +60,7 @@ function parseJson<T>(text: string): T | null {
 // Share rotation across concurrent requests and their shortly delayed responses in this process.
 const refreshes = new Map<string, Promise<AuthPayload | null>>();
 
-async function refreshAccessToken(refreshToken: string) {
+async function refreshAccessToken(request: NextRequest, refreshToken: string) {
   const existing = refreshes.get(refreshToken);
   if (existing) return existing;
   if (refreshes.size >= 1000) throw new Error("Refresh capacity reached");
@@ -64,7 +69,7 @@ async function refreshAccessToken(refreshToken: string) {
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...clientIpHeaders(request) },
         body: JSON.stringify({ refreshToken }),
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
@@ -85,7 +90,7 @@ async function refreshAccessToken(refreshToken: string) {
 }
 
 async function forward(request: NextRequest, path: string[], accessToken?: string, body?: BodyInit) {
-  const headers = new Headers();
+  const headers = new Headers(clientIpHeaders(request));
   const contentType = request.headers.get("content-type");
   if (contentType && !contentType.includes("multipart/form-data")) {
     headers.set("Content-Type", contentType);
@@ -96,7 +101,7 @@ async function forward(request: NextRequest, path: string[], accessToken?: strin
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  const url = new URL(`${API_BASE_URL}/api/v1/${path.join("/")}`);
+  const url = new URL(`${API_BASE_URL}/api/v1/${path.map(encodeURIComponent).join("/")}`);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
 
   return fetch(url, {
@@ -109,6 +114,9 @@ async function forward(request: NextRequest, path: string[], accessToken?: strin
 
 async function handler(request: NextRequest, context: RouteContext) {
   const { path } = await context.params;
+  if (!isSafePath(path)) {
+    return jsonError("Not found", 404);
+  }
   const last = path.join("/");
   let body = (await readBody(request)) as BodyInit | undefined;
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
@@ -132,7 +140,7 @@ async function handler(request: NextRequest, context: RouteContext) {
   if (upstream.status === 401 && refreshToken && (last === "auth/me" || !last.startsWith("auth/"))) {
     refreshAttempted = true;
     try {
-      refreshed = await refreshAccessToken(refreshToken);
+      refreshed = await refreshAccessToken(request, refreshToken);
     } catch {
       return jsonError("Session refresh is temporarily unavailable. Please try again later.", 503);
     }

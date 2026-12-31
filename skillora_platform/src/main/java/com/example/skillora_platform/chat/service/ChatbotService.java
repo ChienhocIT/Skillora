@@ -189,7 +189,8 @@ public class ChatbotService {
     private Course requireAccessibleCourse(Long courseId, User actor) {
         Course course = courseRepository.findByIdAndDeletedAtIsNull(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + courseId));
-        if (course.getStatus() != CourseStatus.PUBLISHED && !permissionService.canManage(course, actor)) {
+        if (course.getStatus() != CourseStatus.PUBLISHED && !permissionService.canManage(course, actor)
+                && !learningAccessService.keepsArchivedCourse(actor, course)) {
             throw new BusinessException("You do not have access to this course", HttpStatus.FORBIDDEN);
         }
         return course;

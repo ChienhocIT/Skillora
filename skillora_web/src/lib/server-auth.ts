@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export const ACCESS_COOKIE = "skillora_access_token";
 export const REFRESH_COOKIE = "skillora_refresh_token";
@@ -34,4 +34,10 @@ export function applyAuthCookies(response: NextResponse, payload: AuthPayload) {
     const user = { id: auth.user.id, roles: Array.isArray(auth.user.roles) ? auth.user.roles : [] };
     response.cookies.set(USER_COOKIE, encodeURIComponent(JSON.stringify(user)), cookieOptions(60 * 60 * 24 * 7));
   }
+}
+
+// The backend limits requests per client. The gateway sets this header itself, so a browser cannot forge it.
+export function clientIpHeaders(request: NextRequest): Record<string, string> {
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  return forwardedFor ? { "X-Forwarded-For": forwardedFor } : {};
 }

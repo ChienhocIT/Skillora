@@ -242,8 +242,12 @@ class RefundIntegrationTest {
         jdbcTemplate.update("UPDATE orders SET paid_at = ? WHERE id = ?", LocalDateTime.now().minusDays(8), oldOrder);
         assertThat(requestRefund(oldOrder, oldItem, student, 409).at("/message").asText()).contains("7-day");
 
-        // Neither limit applies once the course is gone.
+        // Learners keep an archived course, so the limits still apply.
         jdbcTemplate.update("UPDATE courses SET status = 'ARCHIVED' WHERE id = ?", untouched.getId());
+        assertThat(requestRefund(oldOrder, oldItem, student, 409).at("/message").asText()).contains("7-day");
+
+        // Neither limit applies once the course is gone.
+        jdbcTemplate.update("UPDATE courses SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", untouched.getId());
         JsonNode removed = getOrder(oldOrder).at("/items/0/refundEligibility");
         assertThat(removed.at("/eligible").asBoolean()).isTrue();
         assertThat(removed.path("deadline").asText(null)).isIn(null, "null");

@@ -109,7 +109,8 @@ public class LearningProgressService {
     ) {
         Enrollment enrollment = findEnrollment(enrollmentId);
         entityManager.refresh(enrollment, LockModeType.PESSIMISTIC_WRITE);
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+        // A completed course can gain lessons later, so the learner must still be able to finish those.
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
             throw new BusinessException("Enrollment is not active", HttpStatus.BAD_REQUEST);
         }
 

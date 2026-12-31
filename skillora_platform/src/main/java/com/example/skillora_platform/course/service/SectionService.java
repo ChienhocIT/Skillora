@@ -17,6 +17,7 @@ import com.example.skillora_platform.course.entity.Lesson;
 import com.example.skillora_platform.course.entity.Section;
 import com.example.skillora_platform.course.repository.LessonRepository;
 import com.example.skillora_platform.course.repository.SectionRepository;
+import com.example.skillora_platform.enrollment.service.LearningAccessService;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.assignment.repository.AssignmentRepository;
@@ -32,6 +33,7 @@ public class SectionService {
     private final CourseService courseService;
     private final CoursePermissionService permissionService;
     private final CourseTotalsService courseTotalsService;
+    private final LearningAccessService learningAccessService;
     private final SectionRepository sectionRepository;
     private final LessonRepository lessonRepository;
     private final QuizRepository quizRepository;
@@ -41,7 +43,7 @@ public class SectionService {
     public List<SectionResponse> listByCourse(Long courseId, String actorEmail) {
         Course course = courseService.findActiveCourse(courseId);
         boolean manageAccess = hasManageAccess(course, actorEmail);
-        if (!manageAccess && course.getStatus() != CourseStatus.PUBLISHED) {
+        if (!manageAccess && course.getStatus() != CourseStatus.PUBLISHED && !keepsArchivedCourse(course, actorEmail)) {
             throw new ResourceNotFoundException("Course not found with id: " + courseId);
         }
 
@@ -55,8 +57,7 @@ public class SectionService {
     public SectionResponse create(Long courseId, SectionCreateRequest request, String actorEmail) {
         Course course = courseService.findActiveCourse(courseId);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(course, actor);
-        requireVersionFlowForPublishedCourse(course, actor);
+        permissionService.requireEditable(course, actor);
         int orderIndex = defaultInt(request.getOrderIndex());
         ensureUniqueOrder(courseId, orderIndex, null);
 
@@ -74,8 +75,7 @@ public class SectionService {
     public SectionResponse update(Long id, SectionUpdateRequest request, String actorEmail) {
         Section section = findActiveSection(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(section.getCourse(), actor);
-        requireVersionFlowForPublishedCourse(section.getCourse(), actor);
+        permissionService.requireEditable(section.getCourse(), actor);
         int orderIndex = defaultInt(request.getOrderIndex());
         ensureUniqueOrder(section.getCourse().getId(), orderIndex, id);
 
@@ -90,8 +90,7 @@ public class SectionService {
     public void delete(Long id, String actorEmail) {
         Section section = findActiveSection(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(section.getCourse(), actor);
-        requireVersionFlowForPublishedCourse(section.getCourse(), actor);
+        permissionService.requireEditable(section.getCourse(), actor);
 
         LocalDateTime now = LocalDateTime.now();
         section.setDeletedAt(now);
@@ -107,6 +106,11 @@ public class SectionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Section not found with id: " + id));
     }
 
+    private boolean keepsArchivedCourse(Course course, String actorEmail) {
+        return actorEmail != null && !actorEmail.isBlank()
+                && learningAccessService.keepsArchivedCourse(permissionService.requireActor(actorEmail), course);
+    }
+
     private boolean hasManageAccess(Course course, String actorEmail) {
         if (actorEmail == null || actorEmail.isBlank()) {
             return false;
@@ -116,14 +120,6 @@ public class SectionService {
             return permissionService.canManage(course, actor);
         } catch (BusinessException ex) {
             return false;
-        }
-    }
-
-    private void requireVersionFlowForPublishedCourse(Course course, User actor) {
-        if (course.getStatus() == CourseStatus.PUBLISHED && !permissionService.isAdmin(actor)) {
-            throw new BusinessException(
-                    "Published courses must be changed through a course version draft",
-                    HttpStatus.CONFLICT);
         }
     }
 

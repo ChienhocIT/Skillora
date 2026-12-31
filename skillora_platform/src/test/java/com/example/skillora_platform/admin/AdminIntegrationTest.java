@@ -36,6 +36,9 @@ import com.example.skillora_platform.commerce.repository.WishlistRepository;
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseLevel;
 import com.example.skillora_platform.course.entity.CourseStatus;
+import com.example.skillora_platform.course.entity.Lesson;
+import com.example.skillora_platform.course.entity.LessonType;
+import com.example.skillora_platform.course.entity.Section;
 import com.example.skillora_platform.course.repository.CourseRepository;
 import com.example.skillora_platform.course.repository.LessonRepository;
 import com.example.skillora_platform.course.repository.SectionRepository;
@@ -249,6 +252,9 @@ class AdminIntegrationTest {
     @Test
     void shouldApproveCourse() throws Exception {
         Course course = createCourse("Approval Course", CourseStatus.REVIEWING, BigDecimal.ZERO);
+        Section section = sectionRepository.save(Section.builder().course(course).title("Module").published(true).build());
+        lessonRepository.save(Lesson.builder().section(section).title("Intro").slug("intro").type(LessonType.TEXT)
+                .published(true).build());
 
         mockMvc.perform(patch(ADMIN_PREFIX + "/courses/{id}/approve", course.getId())
                         .header("Authorization", bearer(adminToken)))

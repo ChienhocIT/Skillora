@@ -33,7 +33,12 @@ import com.example.skillora_platform.commerce.repository.PaymentTransactionRepos
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseLevel;
 import com.example.skillora_platform.course.entity.CourseStatus;
+import com.example.skillora_platform.course.entity.Lesson;
+import com.example.skillora_platform.course.entity.LessonType;
+import com.example.skillora_platform.course.entity.Section;
 import com.example.skillora_platform.course.repository.CourseRepository;
+import com.example.skillora_platform.course.repository.LessonRepository;
+import com.example.skillora_platform.course.repository.SectionRepository;
 import com.example.skillora_platform.course.repository.CourseVersionRepository;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.notification.entity.NotificationType;
@@ -69,6 +74,8 @@ class InstructorReviewIntegrationTest {
     @Autowired private OrderRepository orderRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
     @Autowired private EnrollmentRepository enrollmentRepository;
+    @Autowired private SectionRepository sectionRepository;
+    @Autowired private LessonRepository lessonRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private AuditLogRepository auditLogRepository;
 
@@ -96,6 +103,8 @@ class InstructorReviewIntegrationTest {
         cartItemRepository.deleteAll();
         cartRepository.deleteAll();
         courseVersionRepository.deleteAll();
+        lessonRepository.deleteAll();
+        sectionRepository.deleteAll();
         courseRepository.deleteAll();
         instructorProfileRepository.deleteAll();
         userRepository.deleteAll();
@@ -106,6 +115,7 @@ class InstructorReviewIntegrationTest {
         call(instructor, HttpMethod.POST, "/api/v1/courses", "{\"title\":\"Draft while pending\"}")
                 .andExpect(status().isCreated());
         Course draft = courseRepository.findAll().get(0);
+        addLesson(draft);
 
         call(instructor, HttpMethod.PATCH, "/api/v1/courses/" + draft.getId() + "/publish", null)
                 .andExpect(status().isForbidden())
@@ -232,6 +242,7 @@ class InstructorReviewIntegrationTest {
     @Test
     void adminOwnedCoursesNeedNoInstructorReview() throws Exception {
         Course draft = createCourse(admin, CourseStatus.DRAFT, BigDecimal.ZERO);
+        addLesson(draft);
         call(admin, HttpMethod.PATCH, "/api/v1/courses/" + draft.getId() + "/publish", null).andExpect(status().isOk());
         call(admin, HttpMethod.PATCH, "/api/v1/admin/courses/" + draft.getId() + "/approve", null)
                 .andExpect(status().isOk());
@@ -270,6 +281,12 @@ class InstructorReviewIntegrationTest {
                 .totalLessons(0).totalDurationSeconds(0).totalEnrollments(0)
                 .avgRating(BigDecimal.ZERO).totalReviews(0)
                 .build());
+    }
+
+    private void addLesson(Course course) {
+        Section section = sectionRepository.save(Section.builder().course(course).title("Module").published(true).build());
+        lessonRepository.save(Lesson.builder().section(section).title("Intro").slug("intro").type(LessonType.TEXT)
+                .published(true).build());
     }
 
     private User createUser(String email, RoleName roleName, boolean emailVerified) {

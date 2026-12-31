@@ -103,6 +103,37 @@ test("logout clears cookies even during a backend outage", async () => {
   assert.equal(response.cookies.get("skillora_refresh_token").value, "");
 });
 
+test("client address reaches the backend on every call, including refresh", async () => {
+  const seen = [];
+  const route = loadRoute(async (url, options) => {
+    seen.push([String(url).split("/api/v1/")[1], new Headers(options.headers).get("X-Forwarded-For")]);
+    if (String(url).endsWith("/auth/refresh")) return Response.json(auth);
+    return new Response(null, { status: new Headers(options.headers).get("Authorization") ? 200 : 401 });
+  });
+  const incoming = new NextRequest("http://localhost/api/backend/auth/me", {
+    headers: { cookie: "skillora_refresh_token=valid-refresh", "x-forwarded-for": "203.0.113.7" },
+  });
+  await call(route, incoming);
+  assert.deepEqual(seen, [["auth/me", "203.0.113.7"], ["auth/refresh", "203.0.113.7"], ["auth/me", "203.0.113.7"]]);
+});
+
+test("a path cannot leave the versioned API", async () => {
+  const urls = [];
+  const route = loadRoute(async (url) => { urls.push(String(url)); return Response.json({ success: true }); });
+  const send = (path) => route.GET(request(), { params: Promise.resolve({ path }) });
+  for (const path of [["../../actuator/prometheus"], ["..", "..", "actuator"], ["courses", "."], ["..\\..\\actuator"]]) {
+    assert.equal((await send(path)).status, 404);
+  }
+  assert.deepEqual(urls, []);
+  // A dot segment that is still encoded, and "?" or "#", must stay ordinary text.
+  await send(["%2e%2e", "%2e%2e", "actuator"]);
+  await send(["courses", "a?b#c"]);
+  assert.deepEqual(urls, [
+    "http://backend.invalid/api/v1/%252e%252e/%252e%252e/actuator",
+    "http://backend.invalid/api/v1/courses/a%3Fb%23c",
+  ]);
+});
+
 test("OAuth callback exchanges a browser-bound code into cookies and removes it from the URL", async () => {
   let body;
   const route = loadRoute(async (url, options) => {

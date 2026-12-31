@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -17,6 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.skillora_platform.support.AuditJson;
 import com.example.skillora_platform.admin.repository.AuditLogRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentSubmissionRepository;
@@ -70,6 +73,7 @@ class CourseVersionIntegrationTest {
     private static final String PASSWORD = "Password@123";
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtService jwtService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
@@ -177,17 +181,19 @@ class CourseVersionIntegrationTest {
     void shouldRejectPublishedCourseVersionWithReason() throws Exception {
         Course course = createCourse("Rejected Version Course", CourseStatus.PUBLISHED);
         CourseVersion version = createSubmittedVersion(course);
+        String reason = "Needs \"clearer\"\nlearning outcomes";
 
         mockMvc.perform(patch("/api/v1/admin/courses/{courseId}/versions/{versionId}/reject",
                         course.getId(), version.getId())
                         .header("Authorization", bearer(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"reason": "Needs clearer learning outcomes"}
-                                """))
+                        .content(objectMapper.writeValueAsString(Map.of("reason", reason))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REJECTED"))
-                .andExpect(jsonPath("$.data.rejectReason").value("Needs clearer learning outcomes"));
+                .andExpect(jsonPath("$.data.rejectReason").value(reason));
+
+        assertThat(AuditJson.newValues(objectMapper, auditLogRepository.findAll(), "REJECT_COURSE_VERSION")
+                .at("/reason").asText()).isEqualTo(reason);
     }
 
     @Test

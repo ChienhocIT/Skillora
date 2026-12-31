@@ -6,7 +6,7 @@
 
 ## Implementation
 
-- Spring Boot 3.5.14 / Java 17 backend; Next.js 16.2.10 / React 19 frontend; same-origin API proxy.
+- Spring Boot 3.5.14 / Java 17 backend; Next.js 16.5.3 / React 19 frontend; same-origin API proxy.
 - Ten modules: user, course, enrollment, quiz, assignment, commerce, review, chat, notification, admin.
 - MySQL 8.4 intended runtime, H2 local integration tests, Flyway V1-V6, Redis cache.
 - Main learner/instructor/admin workflows are implemented. Full curriculum versioning, certificate PDF/public verification/admin revocation, managed file uploads and multi-instance hardening remain backlog.

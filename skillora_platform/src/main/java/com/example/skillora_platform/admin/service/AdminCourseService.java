@@ -1,6 +1,7 @@
 package com.example.skillora_platform.admin.service;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
@@ -101,13 +102,14 @@ public class AdminCourseService {
         Course course = courseRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + id));
 
-        if (course.getStatus() != CourseStatus.REVIEWING) {
+        // Approving an archived course puts it back on sale.
+        if (course.getStatus() != CourseStatus.REVIEWING && course.getStatus() != CourseStatus.ARCHIVED) {
             throw new BusinessException(
-                    "Only courses in REVIEWING status can be approved, current: " + course.getStatus(),
+                    "Only courses in REVIEWING or ARCHIVED status can be approved, current: " + course.getStatus(),
                     HttpStatus.CONFLICT);
         }
         instructorAccessService.requireCanPublish(course.getInstructor());
-        publishingReadinessService.requirePublishedVideoLessonsReady(course.getId());
+        publishingReadinessService.requireReadyForReview(course.getId());
 
         CourseStatus oldStatus = course.getStatus();
         course.setStatus(CourseStatus.PUBLISHED);
@@ -150,7 +152,7 @@ public class AdminCourseService {
 
         auditLogService.log(adminEmail, "COURSE", id, "REJECT_COURSE",
                 "{\"status\":\"" + oldStatus + "\"}",
-                "{\"status\":\"REJECTED\",\"rejectReason\":\"" + cleanReason + "\"}",
+                auditLogService.toJson(Map.of("status", CourseStatus.REJECTED, "rejectReason", cleanReason)),
                 ipAddress, null);
 
         log.info("Admin {} rejected course {} with reason: {}", adminEmail, id, cleanReason);

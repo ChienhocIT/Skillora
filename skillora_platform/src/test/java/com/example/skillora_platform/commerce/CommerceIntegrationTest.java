@@ -518,6 +518,28 @@ class CommerceIntegrationTest {
     }
 
     @Test
+    void shouldRoundPercentCouponToWholeDongSoGatewaysAcceptTheAmount() throws Exception {
+        when(momoClient.createPayment(any(MomoCreatePaymentPayload.class))).thenAnswer(invocation -> {
+            MomoCreatePaymentPayload payload = invocation.getArgument(0);
+            return new MomoCreatePaymentResult(payload.partnerCode(), payload.requestId(), payload.orderId(),
+                    payload.amount(), 123L, "Successful.", 0, "https://pay.momo.vn/" + payload.orderId(), null);
+        });
+        createCoupon("ODD15", DiscountType.PERCENT, money("15"), 100, 0, null, true, null, null);
+        Course course = createCourse("Odd Price Course", money("199999"), CourseStatus.PUBLISHED, false);
+        addToCart(course.getId(), studentToken, status().isCreated());
+
+        // 15% of 199,999 is 29,999.85.
+        validateCoupon("ODD15", status().isOk())
+                .andExpect(jsonPath("$.data.discountAmount").value(30000.0))
+                .andExpect(jsonPath("$.data.totalAmount").value(169999.0));
+        Long orderId = postJson("/api/v1/orders/checkout", "{ \"couponCode\": \"ODD15\" }",
+                studentToken, status().isCreated()).at("/data/id").asLong();
+        postJson("/api/v1/payments/momo/create", "{ \"orderId\": %d }".formatted(orderId),
+                studentToken, status().isCreated());
+        assertThat(paymentTransactionRepository.findAll().get(0).getAmount()).isEqualByComparingTo("169999");
+    }
+
+    @Test
     void shouldCreateMomoPaymentAndCompleteViaIpn() throws Exception {
         when(momoClient.createPayment(any(MomoCreatePaymentPayload.class))).thenAnswer(invocation -> {
             MomoCreatePaymentPayload payload = invocation.getArgument(0);

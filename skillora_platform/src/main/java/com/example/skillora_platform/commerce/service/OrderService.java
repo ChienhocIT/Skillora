@@ -92,7 +92,7 @@ public class OrderService {
         String currency = cartService.currencyOrDefault(cart);
         LocalDateTime now = LocalDateTime.now();
         AppliedCoupon appliedCoupon = couponService.reserveCoupon(
-                request.getCouponCode(), subtotal, actor, now);
+                request.getCouponCode(), subtotal, currency, actor, now);
         boolean freeCheckout = appliedCoupon.totalAmount().compareTo(BigDecimal.ZERO) == 0;
 
         Order order = Order.builder()

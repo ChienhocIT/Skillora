@@ -44,8 +44,8 @@
 | Complete | POST | `/api/v1/courses` | JWT | INST/ADMIN | Create course |
 | Complete | PUT | `/api/v1/courses/{id}` | JWT | Owner/ADMIN | Update course |
 | Complete | DELETE | `/api/v1/courses/{id}` | JWT | Owner/ADMIN | Soft delete course |
-| Complete | PATCH | `/api/v1/courses/{id}/publish` | JWT | Owner/ADMIN | Publish course |
-| Complete | PATCH | `/api/v1/courses/{id}/archive` | JWT | Owner/ADMIN | Archive course |
+| Complete | PATCH | `/api/v1/courses/{id}/publish` | JWT | Owner/ADMIN | Submit course for review; every published lesson must be complete |
+| Complete | PATCH | `/api/v1/courses/{id}/archive` | JWT | Owner/ADMIN | Stop selling; enrolled learners keep access |
 | Complete | GET | `/api/v1/courses/{id}/sections` | Public/JWT | Public/Owner/Admin | List sections |
 | Complete | POST | `/api/v1/courses/{id}/sections` | JWT | Owner/ADMIN | Create section |
 | Complete | PUT | `/api/v1/sections/{id}` | JWT | Owner/ADMIN | Update section |
@@ -151,7 +151,7 @@
 | Complete | GET | `/api/v1/admin/users/{id}` | JWT | ADMIN | User detail |
 | Complete | PATCH | `/api/v1/admin/users/{id}/status` | JWT | ADMIN | Ban/activate/deactivate user |
 | Complete | GET | `/api/v1/admin/courses` | JWT | ADMIN | List courses with filters |
-| Complete | PATCH | `/api/v1/admin/courses/{id}/approve` | JWT | ADMIN | Approve course |
+| Complete | PATCH | `/api/v1/admin/courses/{id}/approve` | JWT | ADMIN | Approve a course in review, or put an archived course back on sale |
 | Complete | PATCH | `/api/v1/admin/courses/{id}/reject` | JWT | ADMIN | Reject course |
 | Complete | GET | `/api/v1/admin/coupons` | JWT | ADMIN | List coupons |
 | Complete | POST | `/api/v1/admin/coupons` | JWT | ADMIN | Create coupon |

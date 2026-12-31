@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OAUTH_VERIFIER_COOKIE, applyAuthCookies, cookieOptions, type AuthPayload } from "@/lib/server-auth";
+import { OAUTH_VERIFIER_COOKIE, applyAuthCookies, clientIpHeaders, cookieOptions, type AuthPayload } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const base = (process.env.API_BASE_URL ?? "http://localhost:8080").replace(/\/$/, "");
     const upstream = await fetch(`${base}/api/v1/auth/oauth2/exchange`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...clientIpHeaders(request) },
       body: JSON.stringify({ code, verifier }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),

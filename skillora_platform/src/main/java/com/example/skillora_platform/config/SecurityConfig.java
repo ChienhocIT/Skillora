@@ -72,6 +72,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/register").permitAll()
                         .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/login").permitAll()
                         .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/refresh").permitAll()

@@ -18,7 +18,7 @@ Hệ thống ghi nhận, duyệt và theo dõi khoản hoàn. Admin hoàn tiền
 | Lý do | Ai tạo | Bắt đầu ở |
 |---|---|---|
 | `CHANGE_OF_MIND` | Học viên, trong 7 ngày và mở tối đa 20% số bài | `REQUESTED` |
-| `COURSE_REMOVED` | Học viên khi khóa đã lưu trữ hoặc bị xóa; hoặc admin tạo từ mã đơn, cho mọi khóa bị lỗi | `REQUESTED`, hoặc `APPROVED` nếu admin tạo |
+| `COURSE_REMOVED` | Học viên khi khóa bị xóa (khóa lưu trữ vẫn học được nên theo giới hạn thông thường); hoặc admin tạo từ mã đơn, cho mọi khóa bị lỗi | `REQUESTED`, hoặc `APPROVED` nếu admin tạo |
 | `PAID_AFTER_CLOSED` | Hệ thống, khi tiền về sau khi đơn đã hủy hoặc hết hạn | `APPROVED` |
 | `DUPLICATE_PAYMENT` | Hệ thống, khi một đơn bị trả hai lần, hoặc hai đơn cùng mua một khóa | `APPROVED` |
 

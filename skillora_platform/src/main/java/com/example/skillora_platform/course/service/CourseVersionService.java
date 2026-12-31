@@ -2,6 +2,7 @@ package com.example.skillora_platform.course.service;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -231,7 +232,7 @@ public class CourseVersionService {
         version.setRejectReason(reason.trim());
         CourseVersion saved = courseVersionRepository.save(version);
         auditLogService.log(adminEmail, "COURSE_VERSION", version.getId(), "REJECT_COURSE_VERSION",
-                null, "{\"reason\":\"" + escapeJson(reason.trim()) + "\"}", ipAddress, null);
+                null, auditLogService.toJson(Map.of("reason", reason.trim())), ipAddress, null);
         return toResponse(saved);
     }
 
@@ -361,8 +362,10 @@ public class CourseVersionService {
     }
 
     private String auditJson(Course course) {
-        return "{\"title\":\"" + escapeJson(course.getTitle()) + "\",\"currentVersion\":"
-                + course.getCurrentVersion() + "}";
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("title", course.getTitle());
+        values.put("currentVersion", course.getCurrentVersion());
+        return auditLogService.toJson(values);
     }
 
     private CourseVersionResponse toResponse(CourseVersion version) {
@@ -387,10 +390,6 @@ public class CourseVersionService {
             return null;
         }
         return value.trim();
-    }
-
-    private String escapeJson(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private String nullToEmpty(String value) {

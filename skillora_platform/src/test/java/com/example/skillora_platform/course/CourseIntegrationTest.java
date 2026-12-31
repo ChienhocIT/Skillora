@@ -1,8 +1,10 @@
 package com.example.skillora_platform.course;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import javax.crypto.Mac;
@@ -200,6 +202,12 @@ class CourseIntegrationTest {
         Long courseId = draftCourse.at("/data/id").asLong();
         mockMvc.perform(patch("/api/v1/courses/{id}/publish", courseId)
                         .header("Authorization", bearer(instructorToken)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("published lesson")));
+        Long sectionId = createSection(courseId, "Module", instructorToken);
+        Long lessonId = createLesson(sectionId, "Intro", "TEXT", 60, false, instructorToken);
+        mockMvc.perform(patch("/api/v1/courses/{id}/publish", courseId)
+                        .header("Authorization", bearer(instructorToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Course submitted for review"))
                 .andExpect(jsonPath("$.data.status").value("REVIEWING"));
@@ -207,6 +215,9 @@ class CourseIntegrationTest {
         mockMvc.perform(get("/api/v1/courses?search=spring"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content", hasSize(0)));
+
+        // What the admin is reviewing must be what goes live.
+        shouldRefuseInstructorEdits(courseId, sectionId, lessonId, categoryId);
 
         mockMvc.perform(patch("/api/v1/admin/courses/{id}/approve", courseId)
                         .header("Authorization", bearer(adminToken)))
@@ -222,6 +233,36 @@ class CourseIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("Java Spring Boot"))
                 .andExpect(jsonPath("$.data.categories[0].id").value(categoryId.intValue()));
+        shouldRefuseInstructorEdits(courseId, sectionId, lessonId, categoryId);
+    }
+
+    private void shouldRefuseInstructorEdits(Long courseId, Long sectionId, Long lessonId, Long categoryId)
+            throws Exception {
+        String section = "{ \"title\": \"Swapped\", \"orderIndex\": 7 }";
+        for (var edit : List.of(
+                put("/api/v1/courses/{id}", courseId).content(courseJson("Swapped", categoryId)),
+                post("/api/v1/courses/{id}/sections", courseId).content(section),
+                put("/api/v1/sections/{id}", sectionId).content(section),
+                delete("/api/v1/sections/{id}", sectionId),
+                put("/api/v1/lessons/{id}", lessonId).content(lessonJson("Swapped", "TEXT", 60, false)),
+                delete("/api/v1/lessons/{id}", lessonId),
+                post("/api/v1/lessons/{id}/video/upload-url", lessonId).content(uploadJson()))) {
+            mockMvc.perform(edit.header("Authorization", bearer(instructorToken))
+                            .contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isConflict());
+        }
+    }
+
+    @Test
+    void shouldRejectFractionalVndPrice() throws Exception {
+        Long categoryId = createCategory("Pricing", adminToken);
+        String json = courseJson("Priced", categoryId);
+        var course = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(json);
+        course.put("price", new BigDecimal("199999.50"));
+        course.remove("discountPrice");
+        postJson("/api/v1/courses", objectMapper.writeValueAsString(course), instructorToken, status().isBadRequest());
+        course.put("price", new BigDecimal("199999.00"));
+        postJson("/api/v1/courses", objectMapper.writeValueAsString(course), instructorToken, status().isCreated());
     }
 
     @Test

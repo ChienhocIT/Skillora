@@ -63,7 +63,7 @@ public class QuizService {
     public QuizResponse create(QuizCreateRequest request, String actorEmail) {
         Lesson lesson = lessonService.findActiveLesson(request.getLessonId());
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(lesson.getSection().getCourse(), actor);
+        permissionService.requireEditable(lesson.getSection().getCourse(), actor);
         validateQuizLesson(lesson);
 
         if (quizRepository.existsByLessonId(lesson.getId())) {
@@ -104,7 +104,7 @@ public class QuizService {
     public QuizResponse update(Long id, QuizUpdateRequest request, String actorEmail) {
         Quiz quiz = findQuizWithLesson(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(quiz.getLesson().getSection().getCourse(), actor);
+        permissionService.requireEditable(quiz.getLesson().getSection().getCourse(), actor);
 
         entityManager.refresh(quiz, LockModeType.PESSIMISTIC_WRITE);
         if (attemptRepository.findFirstByQuizIdOrderByIdAsc(id).isPresent()) {
@@ -112,7 +112,7 @@ public class QuizService {
         }
 
         Lesson lesson = lessonService.findActiveLesson(request.getLessonId());
-        permissionService.requireOwnerOrAdmin(lesson.getSection().getCourse(), actor);
+        permissionService.requireEditable(lesson.getSection().getCourse(), actor);
         validateQuizLesson(lesson);
 
         if (quizRepository.existsByLessonIdAndIdNot(lesson.getId(), id)) {
