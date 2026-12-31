@@ -323,6 +323,7 @@ CREATE TABLE coupons (
     discount_type VARCHAR(20) NOT NULL COMMENT 'PERCENT | FIXED',
     discount_value DECIMAL(12,2) NOT NULL,
     max_uses INT NULL,
+    max_uses_per_user INT NULL,
     used_count INT NOT NULL DEFAULT 0,
     min_order_amount DECIMAL(12,2) NULL,
     starts_at TIMESTAMP NULL,
