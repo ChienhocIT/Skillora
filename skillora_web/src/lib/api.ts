@@ -119,7 +119,9 @@ import type {
   ChatAskRequest,
   ChatMessage,
   ChatResponse,
+  InstructorApplication,
   InstructorProfile,
+  InstructorReviewStatus,
 } from "@/lib/types";
 
 /* --- Auth --------------------------------------------------------- */
@@ -134,6 +136,11 @@ export const authApi = {
     apiFetch<{ resetToken?: string | null }>("/auth/forgot-password", { method: "POST", body: { email } }),
   resetPassword: (body: { token: string; password: string }) =>
     apiFetch<void>("/auth/reset-password", { method: "POST", body }),
+  verifyEmail: (token: string) => apiFetch<void>("/auth/verify-email", { method: "POST", body: { token } }),
+  resendVerification: () =>
+    apiFetch<{ emailVerified: boolean; verificationToken?: string | null }>("/auth/verify-email/resend", {
+      method: "POST",
+    }),
 };
 
 /* --- Profile ------------------------------------------------------ */
@@ -263,6 +270,9 @@ export const chatApi = {
 
 /* --- Instructor -------------------------------------------------- */
 export const instructorApi = {
+  myApplication: () => apiFetch<InstructorApplication>("/instructors/me/application"),
+  updateApplication: (body: { title: string; expertise: string }) =>
+    apiFetch<InstructorApplication>("/instructors/me/application", { method: "PUT", body }),
   myCourses: (query?: Record<string, unknown>) =>
     apiFetch<PageResponse<CourseSummary>>("/courses/me", { query: query as ApiOptions["query"] }),
   createCourse: (body: Record<string, unknown>) =>
@@ -347,6 +357,15 @@ export const adminApi = {
   getUser: (userId: number) => apiFetch<AdminUser>(`/admin/users/${userId}`),
   updateUserStatus: (userId: number, status: string) =>
     apiFetch(`/admin/users/${userId}/status`, { method: "PATCH", body: { status } }),
+  /* Instructor review */
+  instructors: (status: InstructorReviewStatus) =>
+    apiFetch<PageResponse<InstructorApplication>>("/admin/instructors", { query: { status, page: 0, size: 100 } }),
+  approveInstructor: (userId: number) =>
+    apiFetch<InstructorApplication>(`/admin/instructors/${userId}/approve`, { method: "PATCH" }),
+  rejectInstructor: (userId: number, reason: string) =>
+    apiFetch<InstructorApplication>(`/admin/instructors/${userId}/reject`, { method: "PATCH", body: { reason } }),
+  suspendInstructor: (userId: number, reason: string) =>
+    apiFetch<InstructorApplication>(`/admin/instructors/${userId}/suspend`, { method: "PATCH", body: { reason } }),
   /* Courses */
   courses: (query?: Record<string, unknown>) =>
     apiFetch<PageResponse<AdminCourse>>("/admin/courses", { query: query as ApiOptions["query"] }),

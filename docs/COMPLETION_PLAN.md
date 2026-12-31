@@ -30,7 +30,7 @@ Không cộng các con số thành một deadline cứng; quan hệ phụ thuộ
 | Ticket | Phạm vi và phụ thuộc | Acceptance bắt buộc | Vai trò / ngày công |
 |---|---|---|---|
 | P01 | Định nghĩa MVP/chính sách B01/B12; không phụ thuộc code | Ví dụ học chưa đỗ quiz, đổi giáo trình giữa khóa, thanh toán sau hủy, hoàn một phần, instructor bị khóa; xác nhận điều khoản/quyền riêng tư và kênh hỗ trợ | PO + QA, 2–4 |
-| P02 | Email verification và trạng thái giảng viên, B02; sau P01 | Token hash/TTL/một lần, resend/rate limit, chống enumeration; không xuất bản/bán khi chưa được cấp quyền theo chính sách; test từng vai trò | BE/FE/QA, 3–5 |
+| P02 | Email verification và trạng thái giảng viên, B02; [bản đầu tiên](IMPLEMENTATION_P02.md) đã có, chờ PO xác nhận chính sách | Token hash/TTL/một lần, resend/rate limit, chống enumeration; không xuất bản/bán khi chưa được cấp quyền theo chính sách; test từng vai trò | BE/FE/QA, 3–5 |
 | P03 | Quiz attempt server + TEXT UI, B03; đã hoàn tất local | Start/resume/deadline, timeout, refresh, submit trùng/đồng thời, maxAttempts và TEXT đã kiểm chứng; giữ regression trong CI | Đã triển khai; 4–6 là ước lượng gốc |
 | P04 | Completion/certificate, B04; P04.1 đã hoàn tất local | Cổng eligibility/quyền/cạnh tranh đã có; còn PDF/tra cứu công khai/quy trình thu hồi và recompute legacy | BE/FE/QA; refine phần còn lại, 4–7 là ước lượng gốc |
 | P05 | Curriculum versioning, B05; sau P01 | Bản nháp riêng chứa section/lesson/quiz/assignment/resources; admin duyệt; enrollment pin/version upgrade có chính sách; rollback không mất bài nộp/tiến độ | BE/FE/QA, 5–9 |

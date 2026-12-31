@@ -11,7 +11,8 @@ public record RateLimitProperties(
         int authLimit,
         int resetPasswordLimit,
         int chatLimit,
-        int paymentLimit
+        int paymentLimit,
+        int emailVerificationLimit
 ) {
 
     public Duration resolvedWindow() {
@@ -27,6 +28,10 @@ public record RateLimitProperties(
 
     public int safeResetPasswordLimit() {
         return resetPasswordLimit <= 0 ? 5 : resetPasswordLimit;
+    }
+
+    public int safeEmailVerificationLimit() {
+        return emailVerificationLimit <= 0 ? 30 : emailVerificationLimit;
     }
 
     public int safeChatLimit() {

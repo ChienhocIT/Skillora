@@ -49,6 +49,7 @@ import com.example.skillora_platform.notification.event.OrderPaidEvent;
 import com.example.skillora_platform.notification.event.PaymentFailedEvent;
 import com.example.skillora_platform.notification.event.PaymentPaidEvent;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,6 +70,7 @@ public class OrderService {
     private final CartService cartService;
     private final CouponService couponService;
     private final ApplicationEventPublisher eventPublisher;
+    private final InstructorAccessService instructorAccessService;
 
     /** READ_COMMITTED so the per-user coupon count is current once the coupon row lock is acquired. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -245,7 +247,8 @@ public class OrderService {
         cartService.requireSingleCurrency(cart);
         for (CartItem item : cartService.sortedItems(cart)) {
             Course course = item.getCourse();
-            if (course.getDeletedAt() != null || course.getStatus() != CourseStatus.PUBLISHED) {
+            if (course.getDeletedAt() != null || course.getStatus() != CourseStatus.PUBLISHED
+                    || !instructorAccessService.canSell(course.getInstructor())) {
                 throw new BusinessException("Course is no longer available: " + course.getTitle(),
                         HttpStatus.BAD_REQUEST);
             }

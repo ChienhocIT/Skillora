@@ -32,6 +32,7 @@ import com.example.skillora_platform.user.repository.InstructorProfileRepository
 import com.example.skillora_platform.user.repository.PasswordResetTokenRepository;
 import com.example.skillora_platform.user.repository.RefreshTokenRepository;
 import com.example.skillora_platform.user.repository.UserProfileRepository;
+import com.example.skillora_platform.user.repository.EmailVerificationTokenRepository;
 import com.example.skillora_platform.user.repository.UserRepository;
 import com.example.skillora_platform.user.service.OAuth2AuthenticationSuccessHandler;
 
@@ -47,6 +48,9 @@ class OAuth2AuthenticationSuccessHandlerTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
 
     @Autowired
     private UserProfileRepository userProfileRepository;
@@ -80,6 +84,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
         refreshTokenRepository.deleteAll();
         instructorProfileRepository.deleteAll();
         userProfileRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -128,6 +133,21 @@ class OAuth2AuthenticationSuccessHandlerTest {
                     assertThat(user.isEmailVerified()).isTrue();
                 });
     }
+    @Test
+    void shouldDropPasswordAndSessionsOfUnverifiedAccountWhenGoogleProvesOwnership() throws Exception {
+        String credentials = "{\"email\":\"expired@example.com\",\"password\":\"Password@123\",\"fullName\":\"Squatter\"}";
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(credentials))
+                .andExpect(status().isCreated());
+
+        issueCode();
+
+        assertThat(userRepository.findByEmailIgnoreCase("expired@example.com"))
+                .hasValueSatisfying(user -> assertThat(user.isEmailVerified()).isTrue());
+        assertThat(refreshTokenRepository.findAll()).allMatch(token -> token.getRevokedAt() != null);
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials))
+                .andExpect(status().isUnauthorized());
+    }
+
     @Test
     void shouldRejectExpiredAndUnknownCodes() throws Exception {
         UserFixture fixture = issueCode();

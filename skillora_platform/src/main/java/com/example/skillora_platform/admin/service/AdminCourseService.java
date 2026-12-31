@@ -25,6 +25,7 @@ import com.example.skillora_platform.course.service.SectionService;
 import com.example.skillora_platform.course.service.CourseVersionService;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +41,7 @@ public class AdminCourseService {
     private final CourseVersionService courseVersionService;
     private final CoursePublishingReadinessService publishingReadinessService;
     private final AuditLogService auditLogService;
+    private final InstructorAccessService instructorAccessService;
 
     @Transactional(readOnly = true)
     public PageResponse<AdminCourseResponse> listCourses(String status, int page, int size) {
@@ -104,6 +106,7 @@ public class AdminCourseService {
                     "Only courses in REVIEWING status can be approved, current: " + course.getStatus(),
                     HttpStatus.CONFLICT);
         }
+        instructorAccessService.requireCanPublish(course.getInstructor());
         publishingReadinessService.requirePublishedVideoLessonsReady(course.getId());
 
         CourseStatus oldStatus = course.getStatus();

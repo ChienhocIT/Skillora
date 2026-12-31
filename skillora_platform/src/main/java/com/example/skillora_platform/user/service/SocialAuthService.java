@@ -33,6 +33,7 @@ public class SocialAuthService {
     private final UserProfileRepository userProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public User authenticateGoogle(OAuth2User oAuth2User) {
@@ -53,8 +54,10 @@ public class SocialAuthService {
     }
 
     private User updateExistingGoogleUser(User user, OAuth2User oAuth2User) {
-        Boolean emailVerified = oAuth2User.getAttribute("email_verified");
-        if (Boolean.TRUE.equals(emailVerified)) {
+        if (!user.isEmailVerified()) {
+            // Whoever registered this address never proved ownership, so their password and sessions must not survive.
+            user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+            refreshTokenService.revokeActiveTokens(user);
             user.setEmailVerified(true);
         }
         String picture = trimToNull(oAuth2User.getAttribute("picture"));

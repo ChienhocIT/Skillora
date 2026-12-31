@@ -47,6 +47,7 @@ export const queryKeys = {
     ["chat-messages", conversationId, filters] as const,
 
   /* Instructor */
+  instructorApplication: ["instructor-application"] as const,
   instructorCoursesRoot: ["instructor-courses"] as const,
   instructorCourses: (filters?: Record<string, unknown>) =>
     ["instructor-courses", filters] as const,
@@ -64,6 +65,8 @@ export const queryKeys = {
   adminCourseDetail: (courseId: number) =>
     ["admin-course-detail", courseId] as const,
   adminCourseVersions: ["admin-course-versions"] as const,
+  adminInstructorsRoot: ["admin-instructors"] as const,
+  adminInstructors: (status: string) => ["admin-instructors", status] as const,
   adminUsersRoot: ["admin-users"] as const,
   adminUsers: (filters?: Record<string, unknown>) =>
     ["admin-users", filters] as const,

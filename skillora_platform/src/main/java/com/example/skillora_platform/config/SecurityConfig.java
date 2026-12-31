@@ -79,6 +79,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/forgot-password").permitAll()
                         .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/reset-password").permitAll()
+                        .requestMatchers(HttpMethod.POST, Constants.AUTH_API_PREFIX + "/verify-email").permitAll()
+                        .requestMatchers(HttpMethod.GET, Constants.INSTRUCTOR_API_PREFIX + "/me/**").authenticated()
                         .requestMatchers(HttpMethod.GET, Constants.INSTRUCTOR_API_PREFIX + "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, Constants.CATEGORY_API_PREFIX).permitAll()
                         .requestMatchers(HttpMethod.GET, Constants.COURSE_API_PREFIX).permitAll()

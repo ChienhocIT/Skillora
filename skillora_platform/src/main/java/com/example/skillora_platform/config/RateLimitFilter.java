@@ -76,6 +76,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (HttpMethod.POST.matches(method) && isPasswordResetWrite(path)) {
             return new RateLimitRule("password-reset", properties.safeResetPasswordLimit());
         }
+        if (HttpMethod.POST.matches(method) && path.startsWith(Constants.AUTH_API_PREFIX + "/verify-email")) {
+            return new RateLimitRule("email-verification", properties.safeEmailVerificationLimit());
+        }
         if (HttpMethod.POST.matches(method) && isAuthWrite(path)) {
             return new RateLimitRule("auth", properties.safeAuthLimit());
         }

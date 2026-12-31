@@ -16,12 +16,14 @@ import {
   ShieldCheck,
   ShoppingCart,
   TicketPercent,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { BrandLogo } from "@/components/brand-logo";
+import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,7 @@ const nav = [
 
 const adminNav = [
   { href: "/admin/review-queue", label: "Review queue", icon: ClipboardCheck },
+  { href: "/admin/instructors", label: "Instructors", icon: UserCheck },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/courses", label: "All courses", icon: BookOpen },
   { href: "/admin/categories", label: "Categories", icon: Layers },
@@ -216,6 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main-content" className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-7 px-4 py-7 md:px-8 lg:py-10">
+          {user?.emailVerified === false ? <EmailVerificationBanner email={user.email} /> : null}
           {children}
         </main>
       </div>

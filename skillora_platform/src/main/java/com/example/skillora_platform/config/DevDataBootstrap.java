@@ -45,6 +45,7 @@ import com.example.skillora_platform.quiz.entity.QuestionType;
 import com.example.skillora_platform.quiz.entity.Quiz;
 import com.example.skillora_platform.quiz.repository.QuizRepository;
 import com.example.skillora_platform.user.entity.InstructorProfile;
+import com.example.skillora_platform.user.entity.InstructorReviewStatus;
 import com.example.skillora_platform.user.entity.Role;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
@@ -153,6 +154,9 @@ public class DevDataBootstrap implements CommandLineRunner {
                 .title("Senior Backend Instructor")
                 .expertise("Spring Boot, API security, payment workflows, production readiness")
                 .verified(true)
+                .reviewStatus(InstructorReviewStatus.APPROVED)
+                .submittedAt(LocalDateTime.now())
+                .reviewedAt(LocalDateTime.now())
                 .build());
     }
 

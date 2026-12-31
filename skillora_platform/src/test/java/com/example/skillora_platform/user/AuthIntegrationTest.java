@@ -28,6 +28,7 @@ import com.example.skillora_platform.user.repository.PasswordResetTokenRepositor
 import com.example.skillora_platform.user.repository.RefreshTokenRepository;
 import com.example.skillora_platform.user.repository.RoleRepository;
 import com.example.skillora_platform.user.repository.UserProfileRepository;
+import com.example.skillora_platform.user.repository.EmailVerificationTokenRepository;
 import com.example.skillora_platform.user.repository.UserRepository;
 
 import static org.hamcrest.Matchers.hasItem;
@@ -54,6 +55,9 @@ class AuthIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
 
     @Autowired
     private RoleRepository roleRepository;
@@ -97,6 +101,7 @@ class AuthIntegrationTest {
         refreshTokenRepository.deleteAll();
         instructorProfileRepository.deleteAll();
         userProfileRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 

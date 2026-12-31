@@ -43,6 +43,7 @@ import com.example.skillora_platform.quiz.service.QuizAttemptService;
 import com.example.skillora_platform.quiz.service.QuizSubmissionService;
 import com.example.skillora_platform.quiz.dto.QuizSubmitRequest;
 import com.example.skillora_platform.quiz.repository.QuizRepository;
+import com.example.skillora_platform.support.InstructorFixtures;
 import com.example.skillora_platform.user.entity.Role;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
@@ -52,6 +53,7 @@ import com.example.skillora_platform.user.repository.PasswordResetTokenRepositor
 import com.example.skillora_platform.user.repository.RefreshTokenRepository;
 import com.example.skillora_platform.user.repository.RoleRepository;
 import com.example.skillora_platform.user.repository.UserProfileRepository;
+import com.example.skillora_platform.user.repository.EmailVerificationTokenRepository;
 import com.example.skillora_platform.user.repository.UserRepository;
 import com.example.skillora_platform.user.service.JwtService;
 
@@ -83,6 +85,9 @@ class QuizSubmissionIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
     @Autowired private UserRepository userRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired private UserProfileRepository userProfileRepository;
     @Autowired private InstructorProfileRepository instructorProfileRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
@@ -664,7 +669,7 @@ class QuizSubmissionIntegrationTest {
                 .emailVerified(true)
                 .roles(new HashSet<>(Set.of(role)))
                 .build();
-        return userRepository.save(user);
+        return InstructorFixtures.approveIfInstructor(instructorProfileRepository, userRepository.save(user));
     }
 
     private String token(User user) {
@@ -699,6 +704,7 @@ class QuizSubmissionIntegrationTest {
         refreshTokenRepository.deleteAll();
         instructorProfileRepository.deleteAll();
         userProfileRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 }

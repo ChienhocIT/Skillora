@@ -516,6 +516,21 @@ export type UserProfile = {
   createdAt?: string;
 };
 
+export type InstructorReviewStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+
+export type InstructorApplication = {
+  userId: number;
+  fullName: string;
+  email: string;
+  emailVerified: boolean;
+  title?: string | null;
+  expertise?: string | null;
+  status: InstructorReviewStatus;
+  reviewReason?: string | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+};
+
 export type InstructorProfile = {
   id: number;
   userId: number;

@@ -28,6 +28,7 @@ import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.notification.event.CourseEnrolledEvent;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,7 @@ public class EnrollmentService {
     private final CoursePermissionService permissionService;
     private final ApplicationEventPublisher eventPublisher;
     private final CompletionEligibilityService eligibilityService;
+    private final InstructorAccessService instructorAccessService;
 
     @Transactional
     public EnrollmentResponse enroll(Long courseId, String actorEmail) {
@@ -54,6 +56,10 @@ public class EnrollmentService {
 
         if (course.getStatus() != CourseStatus.PUBLISHED) {
             throw new BusinessException("Course is not published", HttpStatus.BAD_REQUEST);
+        }
+
+        if (!instructorAccessService.canSell(course.getInstructor())) {
+            throw new BusinessException("Course is not open for new enrollments", HttpStatus.BAD_REQUEST);
         }
 
         if (course.getInstructor().getId().equals(actor.getId())) {

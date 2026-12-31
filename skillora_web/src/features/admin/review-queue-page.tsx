@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Eye, GitBranch, X } from "lucide-react";
+import { Check, Eye, GitBranch } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
 import { PageHeader } from "@/components/page-header";
+import { ReasonDialog } from "@/components/reason-dialog";
 import { RoleGuard } from "@/components/role-guard";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -28,15 +29,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { adminApi } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
@@ -228,7 +226,7 @@ export function ReviewQueuePage() {
                               </AlertDialogContent>
                             </AlertDialog>
 
-                            <RejectReasonDialog
+                            <ReasonDialog
                               title={`Reject "${course.title}"`}
                               description="Specify the reason for rejection. This will be shown to the instructor."
                               onConfirm={(reason) => rejectCourse.mutate({ id: course.id, reason })}
@@ -303,7 +301,7 @@ export function ReviewQueuePage() {
                           </AlertDialogContent>
                         </AlertDialog>
 
-                        <RejectReasonDialog
+                        <ReasonDialog
                           title={`Reject version ${version.versionNumber}`}
                           description="Describe why this version update is being rejected."
                           onConfirm={(reason) => rejectVersion.mutate({ version, reason })}
@@ -400,66 +398,6 @@ function CoursePreviewDialog({ courseId }: { courseId: number }) {
             </div>
           </div>
         ) : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// Dialog helper to require non-blank rejection reasons
-function RejectReasonDialog({
-  title,
-  description,
-  onConfirm,
-  disabled,
-}: {
-  title: string;
-  description: string;
-  onConfirm: (reason: string) => void;
-  disabled?: boolean;
-}) {
-  const [reason, setReason] = React.useState("");
-  const [open, setOpen] = React.useState(false);
-
-  const handleConfirm = () => {
-    if (!reason.trim()) return;
-    onConfirm(reason.trim());
-    setOpen(false);
-    setReason("");
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="destructive">
-          <X className="mr-2 h-4 w-4" />
-          Reject
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-2 py-2">
-          <Label htmlFor="reject-reason">Reason for rejection</Label>
-          <Textarea
-            id="reject-reason"
-            placeholder="e.g. Please provide high-quality video content..."
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={4}
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button
-            variant="destructive"
-            onClick={handleConfirm}
-            disabled={!reason.trim() || disabled}
-          >
-            Confirm Rejection
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

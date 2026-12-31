@@ -44,6 +44,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final UserMapper userMapper;
+    private final EmailVerificationService emailVerificationService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request, HttpServletRequest httpRequest) {
@@ -77,9 +78,11 @@ public class AuthService {
                     .title(trimToNull(request.getInstructorTitle()))
                     .expertise(trimToNull(request.getInstructorExpertise()))
                     .verified(false)
+                    .submittedAt(LocalDateTime.now())
                     .build());
         }
 
+        emailVerificationService.issueForRegistration(savedUser);
         return issueTokens(savedUser, httpRequest);
     }
 

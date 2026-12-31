@@ -39,6 +39,7 @@ import com.example.skillora_platform.course.spec.CourseSpecifications;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -54,6 +55,7 @@ public class CourseService {
     private final CoursePermissionService permissionService;
     private final CoursePublishingReadinessService publishingReadinessService;
     private final EntityManager entityManager;
+    private final InstructorAccessService instructorAccessService;
 
     @Transactional(readOnly = true)
     @Cacheable(
@@ -201,6 +203,7 @@ public class CourseService {
                     "Only DRAFT or REJECTED courses can be submitted for review, current: " + course.getStatus(),
                     HttpStatus.CONFLICT);
         }
+        instructorAccessService.requireCanPublish(course.getInstructor());
         publishingReadinessService.requirePublishedVideoLessonsReady(course.getId());
 
         course.setStatus(CourseStatus.REVIEWING);
