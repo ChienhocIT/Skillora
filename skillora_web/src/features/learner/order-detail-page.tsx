@@ -259,8 +259,9 @@ function ItemRefund({ item, refunds, pending, onRequest }: {
       {eligibility?.eligible ? (
         <>
           <p>
-            Refundable until {formatDate(eligibility.deadline)} while you have opened at most{" "}
-            {eligibility.allowedLessons} lesson(s). Opened so far: {eligibility.openedLessons}.
+            {eligibility.deadline
+              ? `Refundable until ${formatDate(eligibility.deadline)} while you have opened at most ${eligibility.allowedLessons} lesson(s). Opened so far: ${eligibility.openedLessons}.`
+              : "This course is no longer available, so you can ask for your money back."}
           </p>
           <ReasonDialog
             title="Request a refund"

@@ -14,6 +14,7 @@ public class RefundEligibilityResponse {
     private boolean eligible;
     /** Why the learner cannot request a refund; null when eligible. */
     private String message;
+    /** Null when the course was removed, because then neither the time nor the lesson limit applies. */
     private LocalDateTime deadline;
     private int openedLessons;
     private int allowedLessons;

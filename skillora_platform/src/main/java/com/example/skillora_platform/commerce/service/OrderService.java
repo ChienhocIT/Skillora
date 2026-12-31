@@ -167,7 +167,7 @@ public class OrderService {
         return RefundEligibilityResponse.builder()
                 .eligible(assessment.eligible())
                 .message(assessment.blocker())
-                .deadline(assessment.deadline())
+                .deadline(assessment.reason() == RefundReason.CHANGE_OF_MIND ? assessment.deadline() : null)
                 .openedLessons(assessment.opened().opened())
                 .allowedLessons(assessment.allowedLessons())
                 .build();

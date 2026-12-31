@@ -244,6 +244,9 @@ class RefundIntegrationTest {
 
         // Neither limit applies once the course is gone.
         jdbcTemplate.update("UPDATE courses SET status = 'ARCHIVED' WHERE id = ?", untouched.getId());
+        JsonNode removed = getOrder(oldOrder).at("/items/0/refundEligibility");
+        assertThat(removed.at("/eligible").asBoolean()).isTrue();
+        assertThat(removed.path("deadline").asText(null)).isIn(null, "null");
         assertThat(requestRefund(oldOrder, oldItem, student, 201).at("/data/reason").asText())
                 .isEqualTo("COURSE_REMOVED");
         admin(get("/api/v1/admin/refunds/orders/" + orderId), null, 200);
