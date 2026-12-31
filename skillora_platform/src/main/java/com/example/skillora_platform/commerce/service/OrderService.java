@@ -28,6 +28,7 @@ import com.example.skillora_platform.commerce.entity.Order;
 import com.example.skillora_platform.commerce.entity.OrderItem;
 import com.example.skillora_platform.commerce.entity.OrderStatus;
 import com.example.skillora_platform.commerce.entity.PaymentGateway;
+import com.example.skillora_platform.commerce.entity.PaymentReviewReason;
 import com.example.skillora_platform.commerce.repository.CartItemRepository;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
 import com.example.skillora_platform.common.Constants;
@@ -148,27 +149,49 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new BusinessException("Only PENDING orders can be cancelled", HttpStatus.CONFLICT);
         }
-        order.setStatus(OrderStatus.CANCELLED);
-        couponService.releaseReservation(order.getCoupon());
-        Order saved = orderRepository.save(order);
-        eventPublisher.publishEvent(new OrderCancelledEvent(saved.getId()));
-        log.info("User {} cancelled order {}", actor.getId(), saved.getId());
-        return toResponse(saved);
+        closeUnpaidOrder(order, order.getFailureReason());
+        log.info("User {} cancelled order {}", actor.getId(), order.getId());
+        return toResponse(order);
     }
 
+    /** Returns false when the order was paid or closed before this call obtained the lock. */
     @Transactional
-    public void markPaidFromGateway(
+    public boolean expirePendingOrder(Long orderId) {
+        Order order = lockOrder(orderId);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            return false;
+        }
+        closeUnpaidOrder(order, "Order expired without payment");
+        return true;
+    }
+
+    /**
+     * Single exit for orders that leave PENDING without being paid. The caller must hold the order lock
+     * and have checked that the order is still PENDING.
+     */
+    private void closeUnpaidOrder(Order order, String reason) {
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setFailureReason(reason);
+        couponService.releaseReservation(order.getCoupon());
+        orderRepository.save(order);
+        eventPublisher.publishEvent(new OrderCancelledEvent(order.getId()));
+    }
+
+    /**
+     * Applies a newly captured gateway transaction. Must be called once per transaction. Money that the order
+     * cannot accept is flagged for review instead of rejected, so the captured transaction is never rolled back.
+     */
+    @Transactional
+    public void settleFromGateway(
             Long orderId,
             PaymentGateway gateway,
             String gatewayTransactionId,
             Long paymentTransactionId
     ) {
         Order order = lockOrder(orderId);
-        if (order.getStatus() == OrderStatus.PAID) {
-            return;
-        }
         if (order.getStatus() != OrderStatus.PENDING) {
-            throw new BusinessException("Only PENDING orders can be marked as paid", HttpStatus.CONFLICT);
+            flagForPaymentReview(order, paymentTransactionId);
+            return;
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -183,6 +206,19 @@ public class OrderService {
         eventPublisher.publishEvent(new PaymentPaidEvent(order.getId(), paymentTransactionId));
 
         log.info("Order {} marked as paid by {}", order.getId(), gateway);
+    }
+
+    private void flagForPaymentReview(Order order, Long paymentTransactionId) {
+        PaymentReviewReason reason = order.getStatus() == OrderStatus.PAID
+                ? PaymentReviewReason.DUPLICATE_PAYMENT
+                : PaymentReviewReason.PAID_AFTER_CLOSED;
+        log.warn("Payment transaction {} captured money for order {} in status {}, manual review required: {}",
+                paymentTransactionId, order.getId(), order.getStatus(), reason);
+        if (order.getPaymentReviewReason() == null) {
+            order.setPaymentReviewReason(reason);
+            order.setPaymentReviewAt(LocalDateTime.now());
+            orderRepository.save(order);
+        }
     }
 
     @Transactional

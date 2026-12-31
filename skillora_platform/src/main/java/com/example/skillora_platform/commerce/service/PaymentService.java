@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +65,7 @@ public class PaymentService {
     private final MomoProperties momoProperties;
     private final MomoClient momoClient;
     private final ObjectMapper objectMapper;
+    private final EntityManager entityManager;
 
     @Transactional
     public PaymentCreateResponse createVnPayPayment(Long orderId, String actorEmail, String clientIp) {
@@ -196,7 +200,7 @@ public class PaymentService {
                 .findByGatewayAndGatewayOrderId(PaymentGateway.MOMO, request.getOrderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Payment transaction not found: "
                         + request.getOrderId()));
-        Order order = orderService.lockOrder(tx.getOrder().getId());
+        Order order = lockForSettlement(tx);
         if (request.getAmount() == null || request.getAmount() != toMomoAmount(order.getTotalAmount())) {
             markTransactionFailed(tx, "MoMo amount mismatch", request.getResultCode(), request.getMessage(),
                     request.getTransId() == null ? null : request.getTransId().toString(), request.getPayType(),
@@ -204,15 +208,16 @@ public class PaymentService {
             throw new BusinessException("MoMo amount mismatch", HttpStatus.BAD_REQUEST);
         }
 
-        if (tx.getStatus() == TxStatus.SUCCESS || order.getStatus() == OrderStatus.PAID) {
+        boolean captured = request.getResultCode() != null && request.getResultCode() == 0;
+        if (alreadySettled(tx, order, captured)) {
             return;
         }
 
         String gatewayTransactionId = request.getTransId() == null ? null : request.getTransId().toString();
-        if (request.getResultCode() != null && request.getResultCode() == 0) {
+        if (captured) {
             markTransactionSuccess(tx, request.getResultCode().toString(), request.getMessage(),
                     gatewayTransactionId, request.getPayType(), request.getResponseTime(), request);
-            orderService.markPaidFromGateway(order.getId(), PaymentGateway.MOMO, gatewayTransactionId, tx.getId());
+            orderService.settleFromGateway(order.getId(), PaymentGateway.MOMO, gatewayTransactionId, tx.getId());
             return;
         }
 
@@ -247,25 +252,27 @@ public class PaymentService {
         if (tx == null) {
             return PaymentCallbackResult.invalid("01", "Order not found", null);
         }
-        Order order = orderService.lockOrder(tx.getOrder().getId());
+        Order order = lockForSettlement(tx);
         if (!String.valueOf(toVnPayAmount(order.getTotalAmount())).equals(params.get("vnp_Amount"))) {
             markTransactionFailed(tx, "VNPay amount mismatch", parseInt(params.get("vnp_ResponseCode")),
                     "VNPay amount mismatch", params.get("vnp_TransactionNo"), params.get("vnp_CardType"),
                     null, params);
             return PaymentCallbackResult.invalid("04", "Invalid amount", order.getId());
         }
-        if (tx.getStatus() == TxStatus.SUCCESS || order.getStatus() == OrderStatus.PAID) {
-            return PaymentCallbackResult.success(order.getId(), "PAID");
-        }
-
         String responseCode = params.get("vnp_ResponseCode");
         String transactionStatus = params.get("vnp_TransactionStatus");
+        boolean captured = "00".equals(responseCode)
+                && (transactionStatus == null || "00".equals(transactionStatus));
+        if (alreadySettled(tx, order, captured)) {
+            return PaymentCallbackResult.success(order.getId(), capturedStatus(order));
+        }
+
         String gatewayTransactionId = params.get("vnp_TransactionNo");
-        if ("00".equals(responseCode) && (transactionStatus == null || "00".equals(transactionStatus))) {
+        if (captured) {
             markTransactionSuccess(tx, responseCode, "VNPay payment successful", gatewayTransactionId,
                     params.get("vnp_CardType"), null, params);
-            orderService.markPaidFromGateway(order.getId(), PaymentGateway.VNPAY, gatewayTransactionId, tx.getId());
-            return PaymentCallbackResult.success(order.getId(), "PAID");
+            orderService.settleFromGateway(order.getId(), PaymentGateway.VNPAY, gatewayTransactionId, tx.getId());
+            return PaymentCallbackResult.success(order.getId(), capturedStatus(order));
         }
 
         String reason = "VNPay payment failed with code " + responseCode;
@@ -273,6 +280,22 @@ public class PaymentService {
                 params.get("vnp_CardType"), null, params);
         orderService.markFailedFromGateway(order.getId(), tx.getId(), reason);
         return PaymentCallbackResult.success(order.getId(), "FAILED");
+    }
+
+    /** Locks the order first, then reloads the transaction so a concurrent callback's result is visible. */
+    private Order lockForSettlement(PaymentTransaction tx) {
+        Order order = orderService.lockOrder(tx.getOrder().getId());
+        entityManager.refresh(tx, LockModeType.PESSIMISTIC_WRITE);
+        return order;
+    }
+
+    /** A capture by another transaction of a paid order is not settled yet: that is a second charge to record. */
+    private boolean alreadySettled(PaymentTransaction tx, Order order, boolean captured) {
+        return tx.getStatus() == TxStatus.SUCCESS || (order.getStatus() == OrderStatus.PAID && !captured);
+    }
+
+    private String capturedStatus(Order order) {
+        return order.getStatus() == OrderStatus.PAID ? "PAID" : "REVIEW";
     }
 
     private PaymentTransaction createPendingTransaction(Order order, PaymentGateway gateway) {

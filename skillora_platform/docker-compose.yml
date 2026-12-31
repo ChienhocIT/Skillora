@@ -72,6 +72,8 @@ services:
       BUNNY_ALLOWED_MIME_TYPES: ${BUNNY_ALLOWED_MIME_TYPES:-video/mp4,video/webm,video/quicktime}
       BUNNY_MAX_FILE_SIZE_BYTES: ${BUNNY_MAX_FILE_SIZE_BYTES:-5368709120}
       PAYMENT_ENABLED: ${PAYMENT_ENABLED:-true}
+      ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-PT24H}
+      ORDER_EXPIRY_INTERVAL: ${ORDER_EXPIRY_INTERVAL:-PT5M}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}

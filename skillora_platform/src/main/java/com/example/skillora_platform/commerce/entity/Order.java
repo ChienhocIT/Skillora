@@ -76,6 +76,15 @@ public class Order extends BaseEntity {
     @Column(name = "failure_reason", length = 1000)
     private String failureReason;
 
+    /** Set when captured money needs a manual decision; the order status itself is left unchanged. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "payment_review_reason", length = 50)
+    private PaymentReviewReason paymentReviewReason;
+
+    @Column(name = "payment_review_at")
+    private LocalDateTime paymentReviewAt;
+
     @Builder.Default
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
