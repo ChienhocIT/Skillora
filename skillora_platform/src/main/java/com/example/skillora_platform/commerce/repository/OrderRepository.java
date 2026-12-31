@@ -2,6 +2,7 @@ package com.example.skillora_platform.commerce.repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +37,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Long> findExpirablePendingOrderIds(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 
     long countByStatus(OrderStatus status);
+
+    long countByUserIdAndCouponIdAndStatusIn(Long userId, Long couponId, Collection<OrderStatus> statuses);
 
     @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM CommerceOrder o WHERE o.status = :status")
     BigDecimal sumTotalAmountByStatus(@Param("status") OrderStatus status);

@@ -18,6 +18,7 @@ public class AdminCouponResponse {
     private String discountType;
     private BigDecimal discountValue;
     private Integer maxUses;
+    private Integer maxUsesPerUser;
     private int usedCount;
     private BigDecimal minOrderAmount;
     private LocalDateTime startsAt;

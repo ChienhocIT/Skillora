@@ -79,7 +79,7 @@ Latest Java 17 verify: 148 passed, 0 failed/errors, 0 skipped; JAR packaged and 
 | TD-037 | Gemini lacks circuit breaker, retry, and usage quota dashboard | chat/common | 4 hours |
 | TD-039 | Chat content storage/rendering needs explicit sanitization policy for rich text | chat/security | 2 hours |
 | TD-042 | Event-driven `course_stats` sync instead of on-demand admin refresh | admin | 3 hours |
-| TD-043 | Per-user coupon usage limits not enforced | commerce/admin | 2 hours |
+| TD-043 | Per-user coupon usage limits (done: `coupons.max_uses_per_user`, reserved at checkout) | commerce/admin | Done 2026-12-31 |
 | TD-050 | Validate Flyway migration + `ddl-auto=validate` against clean MySQL | database | Completed locally 2026-10-28; keep as CI gate |
 | TD-051 | VNPay/MoMo sandbox end-to-end validation with real credentials/callbacks | commerce | 2-4 hours |
 | TD-052 | Distributed rate limiting backed by Redis or gateway/WAF | config | 2-3 hours |
