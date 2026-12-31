@@ -24,6 +24,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -41,6 +42,7 @@ import com.example.skillora_platform.commerce.entity.DiscountType;
 import com.example.skillora_platform.commerce.entity.Order;
 import com.example.skillora_platform.commerce.entity.OrderStatus;
 import com.example.skillora_platform.commerce.entity.PaymentGateway;
+import com.example.skillora_platform.commerce.entity.PaymentReviewReason;
 import com.example.skillora_platform.commerce.entity.PaymentTransaction;
 import com.example.skillora_platform.commerce.entity.TxStatus;
 import com.example.skillora_platform.commerce.dto.CheckoutRequest;
@@ -56,6 +58,7 @@ import com.example.skillora_platform.commerce.service.CouponService;
 import com.example.skillora_platform.commerce.service.MomoClient;
 import com.example.skillora_platform.commerce.service.MomoCreatePaymentPayload;
 import com.example.skillora_platform.commerce.service.MomoCreatePaymentResult;
+import com.example.skillora_platform.commerce.service.OrderExpiryJob;
 import com.example.skillora_platform.commerce.service.OrderService;
 import com.example.skillora_platform.commerce.service.PaymentService;
 import com.example.skillora_platform.course.entity.Course;
@@ -110,6 +113,8 @@ class CommerceIntegrationTest {
     @Autowired private JwtService jwtService;
     @Autowired private PaymentService paymentService;
     @Autowired private OrderService orderService;
+    @Autowired private OrderExpiryJob orderExpiryJob;
+    @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private CouponService couponService;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private PasswordEncoder passwordEncoder;
@@ -644,6 +649,7 @@ class CommerceIntegrationTest {
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentReviewReason()).isNull();
         assertThat(enrollmentRepository.countByUserId(student.getId())).isEqualTo(1);
         assertThat(couponRepository.findById(coupon.getId()).orElseThrow().getUsedCount()).isEqualTo(1);
         var notifications = notificationRepository.findAll();
@@ -652,19 +658,141 @@ class CommerceIntegrationTest {
     }
 
     @Test
-    void shouldNotEnrollOnSuccessfulCallbackAfterOrderCancellation() throws Exception {
+    void shouldRecordVnPayCaptureAndFlagOrderWhenCallbackArrivesAfterCancellation() throws Exception {
         Long orderId = createPendingGatewayOrder("Cancelled callback", studentToken);
-        Long txId = postJson("/api/v1/payments/vnpay/create", "{\"orderId\":" + orderId + "}",
-                studentToken, status().isCreated()).at("/data/paymentTransactionId").asLong();
-        PaymentTransaction tx = paymentTransactionRepository.findById(txId).orElseThrow();
+        PaymentTransaction tx = createVnPayTransaction(orderId);
         Map<String, String> params = signedVnPayParams(tx, "00", "00", "LATE_TX", null,
                 vnPayMinorAmount(tx.getAmount()));
-        mockMvc.perform(patch("/api/v1/orders/{id}/cancel", orderId).header("Authorization", bearer(studentToken)))
+        cancel(orderId, 200);
+
+        postVnPayIpn(params).andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("00"));
+
+        assertCapturedAfterClose(orderId, tx.getId(), "LATE_TX");
+        LocalDateTime flaggedAt = orderRepository.findById(orderId).orElseThrow().getPaymentReviewAt();
+
+        // The gateway retry and the browser return must not change the recorded outcome.
+        postVnPayIpn(params).andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("00"));
+        assertThat(paymentService.handleVnPayReturn(params).getUrl()).contains("status=REVIEW");
+        assertCapturedAfterClose(orderId, tx.getId(), "LATE_TX");
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentReviewAt()).isEqualTo(flaggedAt);
+    }
+
+    @Test
+    void shouldRecordMomoCaptureAndFlagOrderWhenIpnArrivesAfterCancellation() throws Exception {
+        when(momoClient.createPayment(any(MomoCreatePaymentPayload.class))).thenAnswer(invocation -> {
+            MomoCreatePaymentPayload payload = invocation.getArgument(0);
+            return new MomoCreatePaymentResult(payload.partnerCode(), payload.requestId(), payload.orderId(),
+                    payload.amount(), 123L, "Created.", 0, "https://pay.momo.vn/" + payload.orderId(), null);
+        });
+        Long orderId = createPendingGatewayOrder("MoMo cancelled callback", studentToken);
+        Long txId = postJson("/api/v1/payments/momo/create", "{\"orderId\":" + orderId + "}",
+                studentToken, status().isCreated()).at("/data/paymentTransactionId").asLong();
+        MomoIpnRequest ipn = momoIpn(paymentTransactionRepository.findById(txId).orElseThrow(),
+                0, "Successful.", "qr", "2001");
+        ipn.setSignature(paymentService.signMomoIpnForTest(ipn));
+        cancel(orderId, 200);
+
+        postMomoIpn(ipn).andExpect(status().isNoContent());
+
+        assertCapturedAfterClose(orderId, txId, "2001");
+    }
+
+    @Test
+    void shouldRecordSecondCaptureOnPaidOrderAndFlagItAsDuplicate() throws Exception {
+        Long orderId = createPendingGatewayOrder("Paid twice", studentToken);
+        PaymentTransaction first = createVnPayTransaction(orderId);
+        PaymentTransaction second = createVnPayTransaction(orderId);
+        String amount = vnPayMinorAmount(first.getAmount());
+
+        postVnPayIpn(signedVnPayParams(first, "00", "00", "FIRST_TX", null, amount)).andExpect(status().isOk());
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentReviewReason()).isNull();
+        postVnPayIpn(signedVnPayParams(second, "00", "00", "SECOND_TX", null, amount)).andExpect(status().isOk());
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(order.getGatewayTransactionId()).isEqualTo("FIRST_TX");
+        assertThat(order.getPaymentReviewReason()).isEqualTo(PaymentReviewReason.DUPLICATE_PAYMENT);
+        PaymentTransaction recorded = paymentTransactionRepository.findById(second.getId()).orElseThrow();
+        assertThat(recorded.getStatus()).isEqualTo(TxStatus.SUCCESS);
+        assertThat(recorded.getGatewayTransactionId()).isEqualTo("SECOND_TX");
+        assertThat(enrollmentRepository.countByUserId(student.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void shouldExpireOnlyIdlePendingOrdersAndStillRecordALateCapture() throws Exception {
+        Long idleId = createPendingGatewayOrder("Idle order", studentToken);
+        PaymentTransaction idleTx = createVnPayTransaction(idleId);
+        Long payingId = createPendingGatewayOrder("Old order being paid", studentToken);
+        Long freshId = createPendingGatewayOrder("Fresh order", studentToken);
+        Long paidId = createPendingGatewayOrder("Old paid order", studentToken);
+        PaymentTransaction paidTx = createVnPayTransaction(paidId);
+        postVnPayIpn(signedVnPayParams(paidTx, "00", "00", "PAID_TX", null,
+                vnPayMinorAmount(paidTx.getAmount()))).andExpect(status().isOk());
+        LocalDateTime old = LocalDateTime.now().minusDays(3);
+        jdbcTemplate.update("UPDATE orders SET created_at = ? WHERE id IN (?, ?, ?)", old, idleId, payingId, paidId);
+        jdbcTemplate.update("UPDATE payment_transactions SET created_at = ? WHERE id IN (?, ?)",
+                old, idleTx.getId(), paidTx.getId());
+        createVnPayTransaction(payingId);
+
+        assertThat(orderExpiryJob.expireStaleOrders()).isEqualTo(1);
+        assertThat(orderExpiryJob.expireStaleOrders()).isZero();
+
+        Order expired = orderRepository.findById(idleId).orElseThrow();
+        assertThat(expired.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(expired.getFailureReason()).isEqualTo("Order expired without payment");
+        assertThat(expired.getPaymentReviewReason()).isNull();
+        assertThat(orderRepository.findById(payingId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(orderRepository.findById(freshId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(orderRepository.findById(paidId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+        // The candidate list can be stale by the time the lock is held.
+        assertThat(orderService.expirePendingOrder(paidId)).isFalse();
+
+        postVnPayIpn(signedVnPayParams(idleTx, "00", "00", "AFTER_EXPIRY", null,
+                vnPayMinorAmount(idleTx.getAmount()))).andExpect(status().isOk());
+        Order flagged = orderRepository.findById(idleId).orElseThrow();
+        assertThat(flagged.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(flagged.getPaymentReviewReason()).isEqualTo(PaymentReviewReason.PAID_AFTER_CLOSED);
+        assertThat(paymentTransactionRepository.findById(idleTx.getId()).orElseThrow().getStatus())
+                .isEqualTo(TxStatus.SUCCESS);
+    }
+
+    @Test
+    void shouldReleaseReservedCouponExactlyOnceWhenOrderExpires() throws Exception {
+        Coupon coupon = createLimitedCoupon("EXPIRE", 2, 1);
+        Long orderId = checkoutWithCoupon("Expiring", "EXPIRE", studentToken, 201).at("/data/id").asLong();
+        // A second held use shows a double release, which the floor at zero would otherwise hide.
+        checkoutWithCoupon("Still pending", "EXPIRE", otherStudentToken, 201);
+        PaymentTransaction tx = createVnPayTransaction(orderId);
+        LocalDateTime old = LocalDateTime.now().minusDays(3);
+        jdbcTemplate.update("UPDATE orders SET created_at = ? WHERE id = ?", old, orderId);
+        jdbcTemplate.update("UPDATE payment_transactions SET created_at = ? WHERE id = ?", old, tx.getId());
+        assertThat(usedCount(coupon)).isEqualTo(2);
+
+        assertThat(orderExpiryJob.expireStaleOrders()).isEqualTo(1);
+        assertThat(usedCount(coupon)).isEqualTo(1);
+        assertThat(orderExpiryJob.expireStaleOrders()).isZero();
+        cancel(orderId, 409);
+        // Money arriving late is only recorded; it does not take the coupon use again.
+        postVnPayIpn(signedVnPayParams(tx, "00", "00", "LATE_COUPON", null, vnPayMinorAmount(tx.getAmount())))
                 .andExpect(status().isOk());
-        assertThatThrownBy(() -> paymentService.handleVnPayIpn(params))
-                .isInstanceOf(com.example.skillora_platform.exception.BusinessException.class);
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
-        assertThat(paymentTransactionRepository.findById(txId).orElseThrow().getStatus()).isEqualTo(TxStatus.PENDING);
+        assertThat(usedCount(coupon)).isEqualTo(1);
+    }
+
+    private PaymentTransaction createVnPayTransaction(Long orderId) throws Exception {
+        Long txId = postJson("/api/v1/payments/vnpay/create", "{\"orderId\":" + orderId + "}",
+                studentToken, status().isCreated()).at("/data/paymentTransactionId").asLong();
+        return paymentTransactionRepository.findById(txId).orElseThrow();
+    }
+
+    private void assertCapturedAfterClose(Long orderId, Long txId, String gatewayTransactionId) {
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getPaymentReviewReason()).isEqualTo(PaymentReviewReason.PAID_AFTER_CLOSED);
+        assertThat(order.getPaymentReviewAt()).isNotNull();
+        PaymentTransaction tx = paymentTransactionRepository.findById(txId).orElseThrow();
+        assertThat(tx.getStatus()).isEqualTo(TxStatus.SUCCESS);
+        assertThat(tx.getGatewayTransactionId()).isEqualTo(gatewayTransactionId);
+        assertThat(tx.getRawResponse()).isNotBlank();
         assertThat(enrollmentRepository.countByUserId(student.getId())).isZero();
     }
 

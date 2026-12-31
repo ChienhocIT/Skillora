@@ -11,7 +11,7 @@ Configure secrets in the intended Vercel project, not in Git or chat. Use a dedi
 | Variables | Purpose |
 |---|---|
 | `SPRING_PROFILES_ACTIVE=prod`, `SKILLORA_SEED_ENABLED=false` | Production validation; no demo accounts/debug reset token |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | Reachable persistent MySQL database; Flyway V1–V6 and Hibernate validate must pass |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | Reachable persistent MySQL database; all Flyway migrations and Hibernate validate must pass |
 | `JWT_SECRET` | New strong secret for this environment; do not reuse Docker demo defaults |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Managed Redis; set `SPRING_DATA_REDIS_SSL_ENABLED=true` when the endpoint requires TLS |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, SMTP auth/TLS flags | Production SMTP for password reset; Mailpit is a local inbox only |

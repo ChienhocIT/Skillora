@@ -147,6 +147,10 @@ skillora:
       request-type: ${MOMO_REQUEST_TYPE:captureWallet}
       partner-name: ${MOMO_PARTNER_NAME:Skillora}
       store-id: ${MOMO_STORE_ID:SkilloraStore}
+  order-expiry:
+    # Closes PENDING orders with no checkout or payment attempt within this period.
+    pending-ttl: ${ORDER_PENDING_TTL:PT24H}
+    interval: ${ORDER_EXPIRY_INTERVAL:PT5M}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     window: ${RATE_LIMIT_WINDOW:PT1M}
