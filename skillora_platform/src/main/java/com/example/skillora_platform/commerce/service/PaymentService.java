@@ -227,6 +227,14 @@ public class PaymentService {
         orderService.markFailedFromGateway(order.getId(), tx.getId(), reason);
     }
 
+    /** MoMo returns our transaction id as its orderId, so the customer must be sent to the order behind it. */
+    @Transactional(readOnly = true)
+    public Long findMomoOrderId(String gatewayOrderId) {
+        return paymentTransactionRepository.findByGatewayAndGatewayOrderId(PaymentGateway.MOMO, gatewayOrderId)
+                .map(tx -> tx.getOrder().getId())
+                .orElse(null);
+    }
+
     private PaymentCallbackResult processVnPayCallback(Map<String, String> params) {
         if (params == null || params.isEmpty() || isBlank(params.get("vnp_TxnRef"))) {
             return PaymentCallbackResult.invalid("99", "Input data required", null);
@@ -291,11 +299,11 @@ public class PaymentService {
 
     /** A capture by another transaction of a paid order is not settled yet: that is a second charge to record. */
     private boolean alreadySettled(PaymentTransaction tx, Order order, boolean captured) {
-        return tx.getStatus() == TxStatus.SUCCESS || (order.getStatus() == OrderStatus.PAID && !captured);
+        return tx.getStatus() == TxStatus.SUCCESS || (order.getStatus().wasPaid() && !captured);
     }
 
     private String capturedStatus(Order order) {
-        return order.getStatus() == OrderStatus.PAID ? "PAID" : "REVIEW";
+        return order.getStatus().wasPaid() ? "PAID" : "REVIEW";
     }
 
     private PaymentTransaction createPendingTransaction(Order order, PaymentGateway gateway) {

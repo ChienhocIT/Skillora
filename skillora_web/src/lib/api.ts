@@ -100,6 +100,9 @@ import type {
   LearningDashboard,
   Cart,
   Order,
+  AdminRefund,
+  Refund,
+  RefundStatus,
   PaymentCreateResponse,
   Quiz,
   QuizAttempt,
@@ -207,6 +210,8 @@ export const commerceApi = {
     apiFetch<PageResponse<Order>>("/orders/me", { query: query as ApiOptions["query"] }),
   getOrder: (orderId: number) => apiFetch<Order>(`/orders/${orderId}`),
   cancelOrder: (orderId: number) => apiFetch(`/orders/${orderId}/cancel`, { method: "PATCH" }),
+  requestRefund: (orderId: number, orderItemId: number, reason: string) =>
+    apiFetch<Refund>(`/orders/${orderId}/items/${orderItemId}/refund-requests`, { method: "POST", body: { reason } }),
   createPayment: (gateway: "vnpay" | "momo", orderId: number) =>
     apiFetch<PaymentCreateResponse>(`/payments/${gateway}/create`, { method: "POST", body: { orderId } }),
   validateCoupon: (code: string) =>
@@ -366,6 +371,18 @@ export const adminApi = {
     apiFetch<InstructorApplication>(`/admin/instructors/${userId}/reject`, { method: "PATCH", body: { reason } }),
   suspendInstructor: (userId: number, reason: string) =>
     apiFetch<InstructorApplication>(`/admin/instructors/${userId}/suspend`, { method: "PATCH", body: { reason } }),
+  /* Refunds */
+  refunds: (status: RefundStatus, page: number) =>
+    apiFetch<PageResponse<AdminRefund>>("/admin/refunds", { query: { status, page, size: 20 } }),
+  refundableOrder: (orderId: number) => apiFetch<Order>(`/admin/refunds/orders/${orderId}`),
+  createRefund: (orderItemId: number, reason: string) =>
+    apiFetch<AdminRefund>("/admin/refunds", { method: "POST", body: { orderItemId, reason } }),
+  approveRefund: (refundId: number) =>
+    apiFetch<AdminRefund>(`/admin/refunds/${refundId}/approve`, { method: "PATCH" }),
+  rejectRefund: (refundId: number, reason: string) =>
+    apiFetch<AdminRefund>(`/admin/refunds/${refundId}/reject`, { method: "PATCH", body: { reason } }),
+  completeRefund: (refundId: number, reference: string) =>
+    apiFetch<AdminRefund>(`/admin/refunds/${refundId}/complete`, { method: "PATCH", body: { reference } }),
   /* Courses */
   courses: (query?: Record<string, unknown>) =>
     apiFetch<PageResponse<AdminCourse>>("/admin/courses", { query: query as ApiOptions["query"] }),

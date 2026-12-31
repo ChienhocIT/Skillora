@@ -27,6 +27,7 @@ import com.example.skillora_platform.course.dto.LessonVideoUploadUrlRequest;
 import com.example.skillora_platform.course.dto.LessonVideoUploadUrlResponse;
 import com.example.skillora_platform.course.service.LessonService;
 import com.example.skillora_platform.course.service.LessonVideoService;
+import com.example.skillora_platform.enrollment.service.LearningProgressService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,6 +37,7 @@ public class LessonController {
 
     private final LessonService lessonService;
     private final LessonVideoService lessonVideoService;
+    private final LearningProgressService learningProgressService;
 
     @PostMapping(Constants.SECTION_API_PREFIX + "/{id}/lessons")
     @PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
@@ -54,7 +56,11 @@ public class LessonController {
             @PathVariable("id") Long id,
             @AuthenticationPrincipal Jwt jwt
     ) {
-        return ApiResponse.success(lessonService.get(id, subject(jwt)));
+        LessonResponse lesson = lessonService.get(id, subject(jwt));
+        if (jwt != null) {
+            learningProgressService.recordLessonOpened(id, jwt.getSubject());
+        }
+        return ApiResponse.success(lesson);
     }
 
     @PutMapping(Constants.LESSON_API_PREFIX + "/{id}")

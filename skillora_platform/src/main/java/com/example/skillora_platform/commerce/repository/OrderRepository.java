@@ -38,8 +38,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     long countByStatus(OrderStatus status);
 
+    long countByStatusIn(Collection<OrderStatus> statuses);
+
     long countByUserIdAndCouponIdAndStatusIn(Long userId, Long couponId, Collection<OrderStatus> statuses);
 
-    @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM CommerceOrder o WHERE o.status = :status")
-    BigDecimal sumTotalAmountByStatus(@Param("status") OrderStatus status);
+    @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM CommerceOrder o WHERE o.status IN :statuses")
+    BigDecimal sumTotalAmountByStatusIn(@Param("statuses") Collection<OrderStatus> statuses);
 }

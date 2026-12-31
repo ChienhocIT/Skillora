@@ -16,7 +16,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-/** Asks an admin for the reason behind a negative decision before running it. */
+/** Asks for a short written answer, such as the reason for a rejection, before running an action. */
 export function ReasonDialog({
   title,
   description,
@@ -26,6 +26,8 @@ export function ReasonDialog({
   reasonLabel = "Reason for rejection",
   confirmLabel = "Confirm Rejection",
   placeholder = "e.g. Please provide high-quality video content...",
+  variant = "destructive",
+  maxLength = 1000,
 }: {
   title: string;
   description: string;
@@ -35,6 +37,8 @@ export function ReasonDialog({
   reasonLabel?: string;
   confirmLabel?: string;
   placeholder?: string;
+  variant?: "default" | "destructive";
+  maxLength?: number;
 }) {
   const [reason, setReason] = React.useState("");
   const [open, setOpen] = React.useState(false);
@@ -49,8 +53,8 @@ export function ReasonDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="destructive">
-          <X className="mr-2 h-4 w-4" />
+        <Button size="sm" variant={variant}>
+          {variant === "destructive" ? <X className="mr-2 h-4 w-4" /> : null}
           {actionLabel}
         </Button>
       </DialogTrigger>
@@ -66,14 +70,14 @@ export function ReasonDialog({
             placeholder={placeholder}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            maxLength={1000}
+            maxLength={maxLength}
             rows={4}
           />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button
-            variant="destructive"
+            variant={variant}
             onClick={handleConfirm}
             disabled={!reason.trim() || disabled}
           >

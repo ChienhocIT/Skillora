@@ -67,6 +67,8 @@ export const queryKeys = {
   adminCourseVersions: ["admin-course-versions"] as const,
   adminInstructorsRoot: ["admin-instructors"] as const,
   adminInstructors: (status: string) => ["admin-instructors", status] as const,
+  adminRefundsRoot: ["admin-refunds"] as const,
+  adminRefunds: (status: string, page: number) => ["admin-refunds", status, page] as const,
   adminUsersRoot: ["admin-users"] as const,
   adminUsers: (filters?: Record<string, unknown>) =>
     ["admin-users", filters] as const,

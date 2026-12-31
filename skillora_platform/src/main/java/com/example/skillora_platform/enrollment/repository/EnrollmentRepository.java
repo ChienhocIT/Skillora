@@ -15,16 +15,21 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 
     boolean existsByUserIdAndCourseId(Long userId, Long courseId);
 
+    boolean existsByUserIdAndCourseIdAndStatusNot(Long userId, Long courseId, EnrollmentStatus status);
+
     Optional<Enrollment> findByUserIdAndCourseId(Long userId, Long courseId);
 
     Page<Enrollment> findByUserIdAndStatusOrderByEnrolledAtDesc(
             Long userId, EnrollmentStatus status, Pageable pageable);
 
-    Page<Enrollment> findByUserIdOrderByEnrolledAtDesc(Long userId, Pageable pageable);
+    Page<Enrollment> findByUserIdAndStatusNotOrderByEnrolledAtDesc(
+            Long userId, EnrollmentStatus status, Pageable pageable);
 
     long countByUserIdAndStatus(Long userId, EnrollmentStatus status);
 
     long countByUserId(Long userId);
+
+    long countByUserIdAndStatusNot(Long userId, EnrollmentStatus status);
 
     long countByStatus(EnrollmentStatus status);
 

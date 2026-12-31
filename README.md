@@ -37,6 +37,7 @@ Do not use `down -v` as a normal stop command: it deletes the database/Redis vol
 - [Vercel Services configuration and production dependencies](docs/VERCEL_DEPLOYMENT.md)
 - [Latest implementation: P03 quiz sessions and P04.1 completion policy](docs/IMPLEMENTATION_P03_P04.md)
 - [P02 email verification and instructor review](docs/IMPLEMENTATION_P02.md)
+- [P08 refunds and payments that arrive late](docs/IMPLEMENTATION_P08.md)
 - [Docker packaging, runtime evidence and offline bundle](docs/DOCKER_PACKAGE.md)
 - [Business capabilities and remaining gaps](docs/PROJECT_REPORT.md)
 - [Completion and rollout plan](docs/COMPLETION_PLAN.md)

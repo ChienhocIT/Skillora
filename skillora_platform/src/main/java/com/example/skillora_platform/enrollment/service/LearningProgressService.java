@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -18,6 +20,7 @@ import jakarta.persistence.LockModeType;
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.Lesson;
 import com.example.skillora_platform.course.repository.LessonRepository;
+import com.example.skillora_platform.course.service.CoursePermissionService;
 import com.example.skillora_platform.enrollment.dto.LessonProgressResponse;
 import com.example.skillora_platform.enrollment.entity.CourseCertificate;
 import com.example.skillora_platform.enrollment.entity.Enrollment;
@@ -45,6 +48,10 @@ public class LearningProgressService {
     private final ApplicationEventPublisher eventPublisher;
     private final CompletionEligibilityService eligibilityService;
     private final EntityManager entityManager;
+    private final CoursePermissionService permissionService;
+
+    public record OpenedLessons(int opened, int total) {
+    }
 
     @Transactional(readOnly = true)
     public List<LessonProgressResponse> getProgress(Long enrollmentId) {
@@ -142,7 +149,47 @@ public class LearningProgressService {
         return toLessonProgressResponse(lesson, savedProgress, enrollmentId);
     }
 
-    private void recalculateEnrollmentProgress(Enrollment enrollment) {
+    /**
+     * Remembers that an enrolled learner opened a lesson, which is what the refund policy counts: the video player
+     * does not report watched time, so completion alone would miss lessons that were watched but not marked.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void recordLessonOpened(Long lessonId, String actorEmail) {
+        Lesson lesson = lessonRepository.findByIdAndDeletedAtIsNull(lessonId).orElse(null);
+        if (lesson == null || lesson.isPreview()) {
+            return;
+        }
+        Enrollment enrollment = enrollmentRepository.findByUserIdAndCourseId(
+                permissionService.requireActor(actorEmail).getId(),
+                lesson.getSection().getCourse().getId()).orElse(null);
+        if (enrollment == null || lessonProgressRepository
+                .findByEnrollmentIdAndLessonId(enrollment.getId(), lessonId).isPresent()) {
+            return;
+        }
+        entityManager.refresh(enrollment, LockModeType.PESSIMISTIC_WRITE);
+        if (lessonProgressRepository.findByEnrollmentIdAndLessonId(enrollment.getId(), lessonId).isEmpty()) {
+            lessonProgressRepository.save(LessonProgress.builder()
+                    .enrollment(enrollment)
+                    .lesson(lesson)
+                    .lastAccessedAt(LocalDateTime.now())
+                    .build());
+        }
+    }
+
+    /** Free preview lessons do not count as opened, because anyone can watch them before buying. */
+    @Transactional(readOnly = true)
+    public OpenedLessons countOpenedLessons(Enrollment enrollment) {
+        Set<Long> touched = lessonProgressRepository.findByEnrollmentIdOrderByLessonIdAsc(enrollment.getId()).stream()
+                .map(progress -> progress.getLesson().getId())
+                .collect(Collectors.toSet());
+        List<Lesson> lessons = getPublishedLessons(enrollment.getCourse());
+        long opened = lessons.stream()
+                .filter(lesson -> !lesson.isPreview() && touched.contains(lesson.getId()))
+                .count();
+        return new OpenedLessons((int) opened, lessons.size());
+    }
+
+    void recalculateEnrollmentProgress(Enrollment enrollment) {
         var assessment = eligibilityService.assess(enrollment);
         if (assessment.totalLessons() == 0) return;
         BigDecimal progressPercent = BigDecimal.valueOf(assessment.completedLessons())
@@ -163,13 +210,16 @@ public class LearningProgressService {
     }
 
     private void generateCertificateIfAbsent(Enrollment enrollment) {
-        if (courseCertificateRepository.existsByEnrollmentId(enrollment.getId())) {
+        CourseCertificate certificate = courseCertificateRepository.findByEnrollmentId(enrollment.getId())
+                .orElseGet(() -> CourseCertificate.builder().enrollment(enrollment).build());
+        if (certificate.getId() != null && certificate.getRevokedAt() == null) {
             return;
         }
-        CourseCertificate certificate = CourseCertificate.builder()
-                .enrollment(enrollment)
-                .certificateCode("CERT-" + UUID.randomUUID().toString().toUpperCase())
-                .build();
+        // A certificate revoked by a refund is reissued under a new code, so the old code stays invalid.
+        certificate.setCertificateCode("CERT-" + UUID.randomUUID().toString().toUpperCase());
+        certificate.setIssuedAt(LocalDateTime.now());
+        certificate.setPdfUrl(null);
+        certificate.setRevokedAt(null);
         CourseCertificate savedCertificate = courseCertificateRepository.save(certificate);
         eventPublisher.publishEvent(new CertificateIssuedEvent(savedCertificate.getId()));
         log.info("Certificate {} generated for enrollment {}",
