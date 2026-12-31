@@ -47,19 +47,15 @@ public class RefundPolicyService {
         }
     }
 
+    public record Progress(int openedLessons, int allowedLessons) {
+    }
+
     @Transactional(readOnly = true)
     public Assessment assess(Order order, OrderItem item, LocalDateTime now) {
         Course course = item.getCourse();
-        Enrollment enrollment = enrollmentRepository
-                .findByUserIdAndCourseId(order.getUser().getId(), course.getId())
-                .filter(found -> item.getId().equals(found.getOrderItemId()))
-                .filter(found -> found.getStatus() == EnrollmentStatus.ACTIVE
-                        || found.getStatus() == EnrollmentStatus.COMPLETED)
-                .orElse(null);
-        OpenedLessons opened = enrollment == null
-                ? new OpenedLessons(0, 0) : learningProgressService.countOpenedLessons(enrollment);
-        // A short course always allows one lesson, which alone may exceed the percentage.
-        int allowed = Math.max(1, opened.total() * refundProperties.maxProgressPercent() / 100);
+        Enrollment enrollment = findAccess(order, item);
+        OpenedLessons opened = countOpened(enrollment);
+        int allowed = allowedLessons(opened);
         LocalDateTime deadline = order.getPaidAt() == null ? null : order.getPaidAt().plus(refundProperties.window());
         boolean removed = course.getDeletedAt() != null || course.getStatus() == CourseStatus.ARCHIVED;
         RefundReason reason = removed ? RefundReason.COURSE_REMOVED : RefundReason.CHANGE_OF_MIND;
@@ -75,6 +71,33 @@ public class RefundPolicyService {
             blocker = changeOfMindBlocker(order, course, opened, allowed, deadline, now);
         }
         return new Assessment(reason, blocker, deadline, opened, allowed);
+    }
+
+    /** Progress now, which can be past the limit if the learner went on after asking for the refund. */
+    @Transactional(readOnly = true)
+    public Progress currentProgress(Order order, OrderItem item) {
+        OpenedLessons opened = countOpened(findAccess(order, item));
+        return new Progress(opened.opened(), allowedLessons(opened));
+    }
+
+    /** The enrollment this order item paid for, or null when it gives no access. */
+    private Enrollment findAccess(Order order, OrderItem item) {
+        return enrollmentRepository
+                .findByUserIdAndCourseId(order.getUser().getId(), item.getCourse().getId())
+                .filter(found -> item.getId().equals(found.getOrderItemId()))
+                .filter(found -> found.getStatus() == EnrollmentStatus.ACTIVE
+                        || found.getStatus() == EnrollmentStatus.COMPLETED)
+                .orElse(null);
+    }
+
+    private OpenedLessons countOpened(Enrollment enrollment) {
+        return enrollment == null
+                ? new OpenedLessons(0, 0) : learningProgressService.countOpenedLessons(enrollment);
+    }
+
+    /** A short course always allows one lesson, which alone may exceed the percentage. */
+    private int allowedLessons(OpenedLessons opened) {
+        return Math.max(1, opened.total() * refundProperties.maxProgressPercent() / 100);
     }
 
     public boolean canRefund(Order order, OrderItem item) {

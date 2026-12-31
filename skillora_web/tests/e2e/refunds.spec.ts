@@ -88,9 +88,9 @@ test("admin approves a request, then records the money as sent", async ({ page }
   const requested = {
     refund: { ...lateRefund, orderItemId: 1, courseTitle: "Spring Boot", reason: "CHANGE_OF_MIND", customerNote: "Wrong topic" },
     customerName: "Lan Pham", customerEmail: "lan@skillora.dev", orderStatus: "PAID",
-    gateway: "VNPAY", gatewayTransactionId: "14422574", openedLessons: 1, totalLessons: 12,
+    gateway: "VNPAY", gatewayTransactionId: "14422574", openedLessons: 1, totalLessons: 12, currentOpenedLessons: 5, allowedLessons: 2,
   };
-  const late = { ...requested, customerName: "Minh Vo", refund: { ...lateRefund, id: 6 }, openedLessons: null, totalLessons: null };
+  const late = { ...requested, customerName: "Minh Vo", refund: { ...lateRefund, id: 6 }, openedLessons: null, totalLessons: null, currentOpenedLessons: null, allowedLessons: null };
   await page.route("**/api/backend/admin/refunds**", (route) => {
     const url = new URL(route.request().url());
     if (route.request().method() === "PATCH") {
@@ -108,6 +108,7 @@ test("admin approves a request, then records the money as sent", async ({ page }
   await page.goto("/admin/refunds");
   const lan = page.getByRole("row", { name: /Lan Pham/ });
   await expect(lan.getByText("Opened 1 of 12 lessons when requested")).toBeVisible();
+  await expect(lan.getByText("Kept learning after asking: 5 opened now, the limit is 2")).toBeVisible();
   await lan.getByRole("button", { name: "Approve" }).click();
   await page.getByRole("button", { name: "Approve refund" }).click();
   await expect(page.getByText("No refund request is waiting for a decision.")).toBeVisible();

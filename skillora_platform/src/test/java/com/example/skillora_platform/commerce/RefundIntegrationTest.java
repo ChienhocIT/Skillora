@@ -216,6 +216,13 @@ class RefundIntegrationTest {
         assertThat(eligibility.at("/allowedLessons").asInt()).isEqualTo(1);
 
         long rejected = requestRefund(orderId, itemId, student, 201).at("/data/id").asLong();
+        // The course stays open while the request waits, so the admin sees what was opened since.
+        openLesson(shortCourse, 3, 200);
+        JsonNode waiting = admin(get("/api/v1/admin/refunds"), null, 200).at("/data/content/0");
+        assertThat(waiting.at("/openedLessons").asInt()).isEqualTo(1);
+        assertThat(waiting.at("/currentOpenedLessons").asInt()).isEqualTo(2);
+        assertThat(waiting.at("/allowedLessons").asInt()).isEqualTo(1);
+        jdbcTemplate.update("DELETE FROM lesson_progress WHERE lesson_id = ?", lessons(shortCourse).get(3).getId());
         admin(patch("/api/v1/admin/refunds/" + rejected + "/reject"), Map.of("reason", "Please tell us more"), 200);
         assertThat(enrollment(shortCourse).getStatus()).isEqualTo(EnrollmentStatus.ACTIVE);
         assertThat(getOrder(orderId).at("/refunds/0/adminNote").asText()).isEqualTo("Please tell us more");

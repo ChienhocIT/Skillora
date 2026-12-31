@@ -26,6 +26,7 @@ Hệ thống ghi nhận, duyệt và theo dõi khoản hoàn. Admin hoàn tiền
 
 - Hoàn theo từng khóa, đúng `final_price` của dòng đơn. Phần giảm giá VND giờ được chia thành số nguyên cho từng khóa, để số tiền hoàn chuyển được.
 - "Tiến độ" là số bài đã mở, không phải số bài đã hoàn thành. Trình phát video không báo thời lượng đã xem, nên người xem hết khóa mà không bấm hoàn thành vẫn là 0%. Server ghi lại khi học viên mở bài. Bài xem thử miễn phí không tính. Khóa ngắn luôn được mở 1 bài.
+- Khóa vẫn mở trong lúc chờ duyệt. Nếu học viên học tiếp quá mức cho phép, trang admin báo rõ để admin quyết định.
 - Các bài đã mở trước bản này không được ghi lại.
 - Quyền học kết thúc và chứng chỉ bị thu hồi ngay khi duyệt, không đợi chuyển tiền xong.
 - Mua lại dùng lại bản ghi đăng ký cũ và giữ tiến độ. Chứng chỉ được cấp mã mới. Lần mua lại không được hoàn vì đổi ý.

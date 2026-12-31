@@ -300,6 +300,9 @@ export type AdminRefund = {
   gatewayTransactionId?: string | null;
   openedLessons?: number | null;
   totalLessons?: number | null;
+  /** Set only while a change-of-mind request waits for a decision. */
+  currentOpenedLessons?: number | null;
+  allowedLessons?: number | null;
 };
 
 export type PaymentCreateResponse = {

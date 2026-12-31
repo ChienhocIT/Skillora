@@ -168,6 +168,8 @@ function RefundRow({ item, pending, onAct }: {
 }) {
   const { refund } = item;
   const money = formatMoney(refund.amount, refund.currency);
+  const overLimit = item.currentOpenedLessons != null && item.allowedLessons != null
+    && item.currentOpenedLessons > item.allowedLessons;
   return (
     <TableRow>
       <TableCell>
@@ -180,6 +182,11 @@ function RefundRow({ item, pending, onAct }: {
         {item.totalLessons != null ? (
           <p className="text-xs text-muted-foreground">
             Opened {item.openedLessons} of {item.totalLessons} lessons when requested
+          </p>
+        ) : null}
+        {overLimit ? (
+          <p className="text-xs font-medium text-destructive">
+            Kept learning after asking: {item.currentOpenedLessons} opened now, the limit is {item.allowedLessons}
           </p>
         ) : null}
         {refund.customerNote ? <p className="mt-1 text-xs">Customer: {refund.customerNote}</p> : null}

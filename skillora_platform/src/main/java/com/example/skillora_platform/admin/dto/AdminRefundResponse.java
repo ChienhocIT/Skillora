@@ -24,4 +24,7 @@ public class AdminRefundResponse {
     private String gatewayTransactionId;
     private Integer openedLessons;
     private Integer totalLessons;
+    /** Set only while a change-of-mind request waits for a decision. */
+    private Integer currentOpenedLessons;
+    private Integer allowedLessons;
 }

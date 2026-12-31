@@ -232,6 +232,10 @@ public class RefundService {
     private AdminRefundResponse toAdminResponse(Refund refund) {
         Order order = refund.getOrder();
         PaymentTransaction transaction = refund.getPaymentTransaction();
+        // The course stays open until approval, so the admin must see lessons opened after the request.
+        RefundPolicyService.Progress progress = refund.getStatus() == RefundStatus.REQUESTED
+                && refund.getReason() == RefundReason.CHANGE_OF_MIND
+                ? refundPolicyService.currentProgress(order, refund.getOrderItem()) : null;
         return AdminRefundResponse.builder()
                 .refund(refundLedger.toResponse(refund))
                 .customerName(order.getUser().getFullName())
@@ -243,6 +247,8 @@ public class RefundService {
                         ? order.getGatewayTransactionId() : transaction.getGatewayTransactionId())
                 .openedLessons(refund.getOpenedLessons())
                 .totalLessons(refund.getTotalLessons())
+                .currentOpenedLessons(progress == null ? null : progress.openedLessons())
+                .allowedLessons(progress == null ? null : progress.allowedLessons())
                 .build();
     }
 }
