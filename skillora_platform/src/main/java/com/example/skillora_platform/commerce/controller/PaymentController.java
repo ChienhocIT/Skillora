@@ -87,7 +87,7 @@ public class PaymentController {
     public RedirectView momoReturn(@RequestParam Map<String, String> params) {
         String redirectUrl = UriComponentsBuilder.fromUriString(paymentProperties.resolvedResultUrl())
                 .queryParam("gateway", "MOMO")
-                .queryParam("orderId", params.get("orderId"))
+                .queryParam("orderId", paymentService.findMomoOrderId(params.get("orderId")))
                 .queryParam("status", "0".equals(params.get("resultCode")) ? "PAID" : "FAILED")
                 .queryParam("code", params.get("resultCode"))
                 .build()

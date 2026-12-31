@@ -3,6 +3,7 @@ package com.example.skillora_platform.admin.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +12,7 @@ import com.example.skillora_platform.admin.dto.DashboardStatsResponse;
 import com.example.skillora_platform.admin.dto.RevenueResponse;
 import com.example.skillora_platform.commerce.entity.OrderStatus;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
+import com.example.skillora_platform.commerce.repository.RefundRepository;
 import com.example.skillora_platform.course.entity.CourseStatus;
 import com.example.skillora_platform.course.repository.CourseRepository;
 import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
@@ -32,6 +34,7 @@ public class AdminDashboardService {
     private final EnrollmentRepository enrollmentRepository;
     private final OrderRepository orderRepository;
     private final ReviewRepository reviewRepository;
+    private final RefundRepository refundRepository;
 
     @Transactional(readOnly = true)
     public DashboardStatsResponse getDashboardStats() {
@@ -46,10 +49,10 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public RevenueResponse getRevenueSummary() {
-        long paidOrders = orderRepository.countByStatus(OrderStatus.PAID);
+        long paidOrders = countPaidOrders();
         long pendingOrders = orderRepository.countByStatus(OrderStatus.PENDING);
         long cancelledOrders = orderRepository.countByStatus(OrderStatus.CANCELLED);
-        BigDecimal totalRevenue = orderRepository.sumTotalAmountByStatus(OrderStatus.PAID);
+        BigDecimal totalRevenue = netRevenue();
         BigDecimal avgOrderValue = paidOrders > 0
                 ? totalRevenue.divide(BigDecimal.valueOf(paidOrders), 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
@@ -61,6 +64,17 @@ public class AdminDashboardService {
                 .totalCancelledOrders(cancelledOrders)
                 .avgOrderValue(avgOrderValue)
                 .build();
+    }
+
+    /** Orders that still hold some of the customer's money. */
+    private long countPaidOrders() {
+        return orderRepository.countByStatusIn(List.of(OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED));
+    }
+
+    private BigDecimal netRevenue() {
+        return orderRepository.sumTotalAmountByStatusIn(
+                        List.of(OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.REFUNDED))
+                .subtract(refundRepository.sumCompletedItemRefunds());
     }
 
     private DashboardStatsResponse.UserStats buildUserStats() {
@@ -94,8 +108,8 @@ public class AdminDashboardService {
     private DashboardStatsResponse.RevenueStats buildRevenueStats() {
         return DashboardStatsResponse.RevenueStats.builder()
                 .totalOrders(orderRepository.count())
-                .paidOrders(orderRepository.countByStatus(OrderStatus.PAID))
-                .totalRevenue(orderRepository.sumTotalAmountByStatus(OrderStatus.PAID))
+                .paidOrders(countPaidOrders())
+                .totalRevenue(netRevenue())
                 .build();
     }
 

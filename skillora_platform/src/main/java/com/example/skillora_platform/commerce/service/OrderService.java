@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.skillora_platform.commerce.dto.CheckoutRequest;
 import com.example.skillora_platform.commerce.dto.OrderItemResponse;
 import com.example.skillora_platform.commerce.dto.OrderResponse;
+import com.example.skillora_platform.commerce.dto.RefundEligibilityResponse;
 import com.example.skillora_platform.commerce.entity.Cart;
 import com.example.skillora_platform.commerce.entity.CartItem;
 import com.example.skillora_platform.commerce.entity.Coupon;
@@ -29,20 +30,21 @@ import com.example.skillora_platform.commerce.entity.OrderItem;
 import com.example.skillora_platform.commerce.entity.OrderStatus;
 import com.example.skillora_platform.commerce.entity.PaymentGateway;
 import com.example.skillora_platform.commerce.entity.PaymentReviewReason;
+import com.example.skillora_platform.commerce.entity.PaymentTransaction;
+import com.example.skillora_platform.commerce.entity.RefundReason;
 import com.example.skillora_platform.commerce.repository.CartItemRepository;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
+import com.example.skillora_platform.commerce.repository.PaymentTransactionRepository;
 import com.example.skillora_platform.common.Constants;
 import com.example.skillora_platform.common.PageResponse;
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseStatus;
-import com.example.skillora_platform.course.repository.CourseRepository;
 import com.example.skillora_platform.course.service.CoursePermissionService;
-import com.example.skillora_platform.enrollment.entity.Enrollment;
 import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
+import com.example.skillora_platform.enrollment.service.EnrollmentAccessService;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
-import com.example.skillora_platform.notification.event.CourseEnrolledEvent;
 import com.example.skillora_platform.notification.event.OrderCancelledEvent;
 import com.example.skillora_platform.notification.event.OrderCreatedEvent;
 import com.example.skillora_platform.notification.event.OrderPaidEvent;
@@ -64,13 +66,16 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final EntityManager entityManager;
     private final CartItemRepository cartItemRepository;
-    private final CourseRepository courseRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final CoursePermissionService permissionService;
     private final CartService cartService;
     private final CouponService couponService;
     private final ApplicationEventPublisher eventPublisher;
     private final InstructorAccessService instructorAccessService;
+    private final EnrollmentAccessService enrollmentAccessService;
+    private final PaymentTransactionRepository paymentTransactionRepository;
+    private final RefundLedger refundLedger;
+    private final RefundPolicyService refundPolicyService;
 
     /** READ_COMMITTED so the per-user coupon count is current once the coupon row lock is acquired. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -105,7 +110,7 @@ public class OrderService {
 
         Order saved = orderRepository.saveAndFlush(order);
         if (freeCheckout) {
-            createEnrollments(saved, actor, now);
+            createEnrollments(saved, null);
         }
         cartItemRepository.deleteByCartId(cart.getId());
         eventPublisher.publishEvent(new OrderCreatedEvent(saved.getId()));
@@ -136,7 +141,36 @@ public class OrderService {
         if (!order.getUser().getId().equals(actor.getId())) {
             throw new BusinessException("You do not own this order", HttpStatus.FORBIDDEN);
         }
-        return toResponse(order);
+        return toDetailedResponse(order);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderForAdmin(Long orderId) {
+        return toDetailedResponse(orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId)));
+    }
+
+    private OrderResponse toDetailedResponse(Order order) {
+        OrderResponse response = toResponse(order);
+        response.setRefunds(refundLedger.forOrder(order.getId()));
+        if (order.getStatus().wasPaid()) {
+            LocalDateTime now = LocalDateTime.now();
+            for (int i = 0; i < order.getItems().size(); i++) {
+                response.getItems().get(i).setRefundEligibility(
+                        toEligibility(refundPolicyService.assess(order, order.getItems().get(i), now)));
+            }
+        }
+        return response;
+    }
+
+    private RefundEligibilityResponse toEligibility(RefundPolicyService.Assessment assessment) {
+        return RefundEligibilityResponse.builder()
+                .eligible(assessment.eligible())
+                .message(assessment.blocker())
+                .deadline(assessment.reason() == RefundReason.CHANGE_OF_MIND ? assessment.deadline() : null)
+                .openedLessons(assessment.opened().opened())
+                .allowedLessons(assessment.allowedLessons())
+                .build();
     }
 
     @Transactional
@@ -179,7 +213,7 @@ public class OrderService {
 
     /**
      * Applies a newly captured gateway transaction. Must be called once per transaction. Money that the order
-     * cannot accept is flagged for review instead of rejected, so the captured transaction is never rolled back.
+     * cannot accept is recorded as owed to the customer, so the captured transaction is never rolled back.
      */
     @Transactional
     public void settleFromGateway(
@@ -190,7 +224,7 @@ public class OrderService {
     ) {
         Order order = lockOrder(orderId);
         if (order.getStatus() != OrderStatus.PENDING) {
-            flagForPaymentReview(order, paymentTransactionId);
+            oweSurplusPayment(order, paymentTransactionId);
             return;
         }
 
@@ -200,7 +234,7 @@ public class OrderService {
         order.setGatewayTransactionId(gatewayTransactionId);
         order.setPaidAt(now);
         order.setFailureReason(null);
-        createEnrollments(order, order.getUser(), now);
+        createEnrollments(order, paymentTransactionRepository.getReferenceById(paymentTransactionId));
         orderRepository.save(order);
         eventPublisher.publishEvent(new OrderPaidEvent(order.getId()));
         eventPublisher.publishEvent(new PaymentPaidEvent(order.getId(), paymentTransactionId));
@@ -208,17 +242,19 @@ public class OrderService {
         log.info("Order {} marked as paid by {}", order.getId(), gateway);
     }
 
-    private void flagForPaymentReview(Order order, Long paymentTransactionId) {
-        PaymentReviewReason reason = order.getStatus() == OrderStatus.PAID
-                ? PaymentReviewReason.DUPLICATE_PAYMENT
-                : PaymentReviewReason.PAID_AFTER_CLOSED;
-        log.warn("Payment transaction {} captured money for order {} in status {}, manual review required: {}",
-                paymentTransactionId, order.getId(), order.getStatus(), reason);
+    private void oweSurplusPayment(Order order, Long paymentTransactionId) {
+        boolean duplicate = order.getStatus().wasPaid();
+        log.warn("Payment transaction {} captured money for order {} in status {}, refund owed",
+                paymentTransactionId, order.getId(), order.getStatus());
         if (order.getPaymentReviewReason() == null) {
-            order.setPaymentReviewReason(reason);
+            order.setPaymentReviewReason(duplicate
+                    ? PaymentReviewReason.DUPLICATE_PAYMENT : PaymentReviewReason.PAID_AFTER_CLOSED);
             order.setPaymentReviewAt(LocalDateTime.now());
             orderRepository.save(order);
         }
+        PaymentTransaction transaction = paymentTransactionRepository.findById(paymentTransactionId).orElseThrow();
+        refundLedger.oweSurplus(order, transaction,
+                duplicate ? RefundReason.DUPLICATE_PAYMENT : RefundReason.PAID_AFTER_CLOSED);
     }
 
     @Transactional
@@ -252,7 +288,8 @@ public class OrderService {
                 throw new BusinessException("Course is no longer available: " + course.getTitle(),
                         HttpStatus.BAD_REQUEST);
             }
-            if (enrollmentRepository.existsByUserIdAndCourseId(actor.getId(), course.getId())) {
+            if (enrollmentRepository.existsByUserIdAndCourseIdAndStatusNot(
+                    actor.getId(), course.getId(), EnrollmentStatus.REFUNDED)) {
                 throw new BusinessException("Already enrolled in course: " + course.getTitle(), HttpStatus.CONFLICT);
             }
         }
@@ -271,7 +308,7 @@ public class OrderService {
             BigDecimal price = scale(cartService.effectivePrice(course));
             BigDecimal itemDiscount = i == items.size() - 1
                     ? totalDiscount.subtract(allocatedDiscount)
-                    : proportionalDiscount(price, subtotal, totalDiscount);
+                    : proportionalDiscount(price, subtotal, totalDiscount, order.getCurrency());
             itemDiscount = scale(itemDiscount.min(price).max(BigDecimal.ZERO));
             allocatedDiscount = allocatedDiscount.add(itemDiscount);
 
@@ -287,35 +324,27 @@ public class OrderService {
         }
     }
 
-    private BigDecimal proportionalDiscount(BigDecimal price, BigDecimal subtotal, BigDecimal totalDiscount) {
+    /** VND has no smaller unit, and a refund returns exactly one item's price, so each share stays a whole amount. */
+    private BigDecimal proportionalDiscount(
+            BigDecimal price, BigDecimal subtotal, BigDecimal totalDiscount, String currency) {
         if (subtotal.compareTo(BigDecimal.ZERO) <= 0 || totalDiscount.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO;
         }
-        return price.multiply(totalDiscount).divide(subtotal, MONEY_SCALE, RoundingMode.HALF_UP);
+        return price.multiply(totalDiscount).divide(
+                subtotal, "VND".equalsIgnoreCase(currency) ? 0 : MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
-    private void createEnrollments(Order order, User actor, LocalDateTime now) {
+    /** {@code transaction} is null for free orders. */
+    private void createEnrollments(Order order, PaymentTransaction transaction) {
         for (OrderItem item : order.getItems()) {
-            Course course = item.getCourse();
-            if (enrollmentRepository.existsByUserIdAndCourseId(actor.getId(), course.getId())) {
-                log.info("Enrollment already exists for user {} and course {}, skipping duplicate",
-                        actor.getId(), course.getId());
-                continue;
+            boolean granted = enrollmentAccessService
+                    .grant(order.getUser(), item.getCourse(), item.getId(), item.getFinalPrice())
+                    .isPresent();
+            if (!granted) {
+                log.warn("Order {} paid for course {}, which user {} already owns, refund owed",
+                        order.getId(), item.getCourse().getId(), order.getUser().getId());
+                refundLedger.oweDuplicateItem(item, transaction);
             }
-            Enrollment enrollment = Enrollment.builder()
-                    .user(actor)
-                    .course(course)
-                    .orderItemId(item.getId())
-                    .status(EnrollmentStatus.ACTIVE)
-                    .amountPaid(item.getFinalPrice())
-                    .progressPercent(BigDecimal.ZERO)
-                    .enrolledAt(now)
-                    .build();
-            Enrollment savedEnrollment = enrollmentRepository.save(enrollment);
-            eventPublisher.publishEvent(new CourseEnrolledEvent(savedEnrollment.getId()));
-
-            course.setTotalEnrollments(course.getTotalEnrollments() + 1);
-            courseRepository.save(course);
         }
     }
 

@@ -159,6 +159,10 @@ skillora:
     # Closes PENDING orders with no checkout or payment attempt within this period.
     pending-ttl: ${ORDER_PENDING_TTL:PT24H}
     interval: ${ORDER_EXPIRY_INTERVAL:PT5M}
+  refund:
+    # Limits for change-of-mind refunds, counted from the payment and from the lessons opened.
+    window: ${REFUND_WINDOW:P7D}
+    max-progress-percent: ${REFUND_MAX_PROGRESS_PERCENT:20}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     window: ${RATE_LIMIT_WINDOW:PT1M}

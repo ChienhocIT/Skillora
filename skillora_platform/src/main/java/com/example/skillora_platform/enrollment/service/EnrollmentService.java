@@ -1,12 +1,10 @@
 package com.example.skillora_platform.enrollment.service;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +24,6 @@ import com.example.skillora_platform.enrollment.repository.CourseCertificateRepo
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
-import com.example.skillora_platform.notification.event.CourseEnrolledEvent;
 import com.example.skillora_platform.user.entity.User;
 import com.example.skillora_platform.user.service.InstructorAccessService;
 
@@ -42,7 +39,7 @@ public class EnrollmentService {
     private final CourseRepository courseRepository;
     private final CourseCertificateRepository courseCertificateRepository;
     private final CoursePermissionService permissionService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final EnrollmentAccessService enrollmentAccessService;
     private final CompletionEligibilityService eligibilityService;
     private final InstructorAccessService instructorAccessService;
 
@@ -66,7 +63,8 @@ public class EnrollmentService {
             throw new BusinessException("Instructors cannot enroll in their own courses", HttpStatus.BAD_REQUEST);
         }
 
-        if (enrollmentRepository.existsByUserIdAndCourseId(actor.getId(), courseId)) {
+        if (enrollmentRepository.existsByUserIdAndCourseIdAndStatusNot(
+                actor.getId(), courseId, EnrollmentStatus.REFUNDED)) {
             throw new BusinessException("Already enrolled in this course", HttpStatus.CONFLICT);
         }
 
@@ -77,20 +75,8 @@ public class EnrollmentService {
             );
         }
 
-        Enrollment enrollment = Enrollment.builder()
-                .user(actor)
-                .course(course)
-                .status(EnrollmentStatus.ACTIVE)
-                .amountPaid(BigDecimal.ZERO)
-                .progressPercent(BigDecimal.ZERO)
-                .enrolledAt(LocalDateTime.now())
-                .build();
-        Enrollment saved = enrollmentRepository.save(enrollment);
-
-        course.setTotalEnrollments(course.getTotalEnrollments() + 1);
-        courseRepository.save(course);
-        eventPublisher.publishEvent(new CourseEnrolledEvent(saved.getId()));
-
+        Enrollment saved = enrollmentAccessService.grant(actor, course, null, BigDecimal.ZERO)
+                .orElseThrow(() -> new BusinessException("Already enrolled in this course", HttpStatus.CONFLICT));
         log.info("User {} enrolled in free course {}", actor.getId(), courseId);
         return toResponse(saved);
     }
@@ -111,7 +97,9 @@ public class EnrollmentService {
             enrollmentPage = enrollmentRepository.findByUserIdAndStatusOrderByEnrolledAtDesc(
                     actor.getId(), status, pageable);
         } else {
-            enrollmentPage = enrollmentRepository.findByUserIdOrderByEnrolledAtDesc(actor.getId(), pageable);
+            // Refunded courses are no longer the learner's; they are listed only when asked for by status.
+            enrollmentPage = enrollmentRepository.findByUserIdAndStatusNotOrderByEnrolledAtDesc(
+                    actor.getId(), EnrollmentStatus.REFUNDED, pageable);
         }
 
         Page<EnrollmentResponse> responsePage = enrollmentPage.map(this::toResponse);

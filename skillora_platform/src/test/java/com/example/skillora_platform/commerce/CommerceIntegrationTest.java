@@ -53,6 +53,7 @@ import com.example.skillora_platform.commerce.repository.CouponRepository;
 import com.example.skillora_platform.commerce.repository.OrderItemRepository;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
 import com.example.skillora_platform.commerce.repository.PaymentTransactionRepository;
+import com.example.skillora_platform.commerce.repository.RefundRepository;
 import com.example.skillora_platform.commerce.repository.WishlistRepository;
 import com.example.skillora_platform.commerce.service.CouponService;
 import com.example.skillora_platform.commerce.service.MomoClient;
@@ -138,6 +139,7 @@ class CommerceIntegrationTest {
     @Autowired private OrderRepository orderRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
+    @Autowired private RefundRepository refundRepository;
     @Autowired private NotificationRepository notificationRepository;
 
     @MockBean private MomoClient momoClient;
@@ -704,6 +706,12 @@ class CommerceIntegrationTest {
         postMomoIpn(ipn).andExpect(status().isNoContent());
 
         assertCapturedAfterClose(orderId, txId, "2001");
+
+        // MoMo sends our transaction id back as orderId; the customer must land on the order itself.
+        String redirect = mockMvc.perform(get("/api/v1/payments/momo/return")
+                        .param("orderId", ipn.getOrderId()).param("resultCode", "0"))
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(redirect).contains("orderId=" + orderId + "&").contains("status=PAID");
     }
 
     @Test
@@ -1143,6 +1151,7 @@ class CommerceIntegrationTest {
     }
 
     private void cleanDatabase() {
+        refundRepository.deleteAll();
         notificationRepository.deleteAll();
         enrollmentRepository.deleteAll();
         cartItemRepository.deleteAll();

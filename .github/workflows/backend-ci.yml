@@ -62,6 +62,15 @@ jobs:
           grep -q 'failures="0"' "$REPORT"
           grep -Eq 'tests="[1-9][0-9]*"' "$REPORT"
 
+      - name: Assert MySQL refund validation ran
+        run: |
+          REPORT="target/surefire-reports/TEST-com.example.skillora_platform.commerce.RefundMySqlTest.xml"
+          test -f "$REPORT"
+          grep -q 'skipped="0"' "$REPORT"
+          grep -q 'errors="0"' "$REPORT"
+          grep -q 'failures="0"' "$REPORT"
+          grep -Eq 'tests="[1-9][0-9]*"' "$REPORT"
+
       - name: Assert MySQL quiz attempt validation ran
         run: |
           REPORT="target/surefire-reports/TEST-com.example.skillora_platform.quiz.QuizAttemptMySqlTest.xml"

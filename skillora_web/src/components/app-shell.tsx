@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   TicketPercent,
+  Undo2,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -57,6 +58,7 @@ const adminNav = [
   { href: "/admin/courses", label: "All courses", icon: BookOpen },
   { href: "/admin/categories", label: "Categories", icon: Layers },
   { href: "/admin/coupons", label: "Coupons", icon: TicketPercent },
+  { href: "/admin/refunds", label: "Refunds", icon: Undo2 },
   { href: "/admin/audit-logs", label: "Audit logs", icon: Settings },
 ];
 

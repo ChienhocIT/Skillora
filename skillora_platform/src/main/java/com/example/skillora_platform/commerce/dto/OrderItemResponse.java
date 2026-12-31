@@ -18,5 +18,7 @@ public class OrderItemResponse {
     private BigDecimal price;
     private BigDecimal discountAmount;
     private BigDecimal finalPrice;
+    /** Set only when a single order is read. */
+    private RefundEligibilityResponse refundEligibility;
     private LocalDateTime createdAt;
 }

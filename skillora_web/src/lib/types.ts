@@ -244,7 +244,65 @@ export type Order = {
   currency?: string;
   failureReason?: string | null;
   createdAt?: string;
-  items?: { courseId: number; title?: string; courseTitleSnapshot?: string; price?: number | string; finalPrice?: number | string }[];
+  paidAt?: string | null;
+  items?: OrderItem[];
+  /** Present when a single order is read. */
+  refunds?: Refund[];
+};
+
+export type OrderItem = {
+  id?: number;
+  courseId: number;
+  title?: string;
+  courseTitleSnapshot?: string;
+  price?: number | string;
+  finalPrice?: number | string;
+  refundEligibility?: RefundEligibility;
+};
+
+export type RefundEligibility = {
+  eligible: boolean;
+  /** Why the learner cannot request a refund. */
+  message?: string | null;
+  deadline?: string | null;
+  openedLessons: number;
+  allowedLessons: number;
+};
+
+export type RefundStatus = "REQUESTED" | "APPROVED" | "REJECTED" | "COMPLETED";
+export type RefundReason = "CHANGE_OF_MIND" | "COURSE_REMOVED" | "PAID_AFTER_CLOSED" | "DUPLICATE_PAYMENT";
+
+export type Refund = {
+  id: number;
+  orderId: number;
+  /** Missing when a whole extra payment is returned. */
+  orderItemId?: number | null;
+  courseTitle?: string | null;
+  reason: RefundReason;
+  status: RefundStatus;
+  amount: number | string;
+  currency: string;
+  customerNote?: string | null;
+  adminNote?: string | null;
+  gatewayRefundReference?: string | null;
+  createdAt?: string;
+  decidedAt?: string | null;
+  completedAt?: string | null;
+};
+
+export type AdminRefund = {
+  refund: Refund;
+  customerName: string;
+  customerEmail: string;
+  orderStatus: string;
+  paidAt?: string | null;
+  gateway?: string | null;
+  gatewayTransactionId?: string | null;
+  openedLessons?: number | null;
+  totalLessons?: number | null;
+  /** Set only while a change-of-mind request waits for a decision. */
+  currentOpenedLessons?: number | null;
+  allowedLessons?: number | null;
 };
 
 export type PaymentCreateResponse = {

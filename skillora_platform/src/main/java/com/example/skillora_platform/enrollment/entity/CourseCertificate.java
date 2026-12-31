@@ -42,7 +42,7 @@ public class CourseCertificate {
     @Column(name = "pdf_url", length = 1000)
     private String pdfUrl;
 
-    @Column(name = "issued_at", nullable = false, updatable = false)
+    @Column(name = "issued_at", nullable = false)
     private LocalDateTime issuedAt;
 
     @Column(name = "revoked_at")

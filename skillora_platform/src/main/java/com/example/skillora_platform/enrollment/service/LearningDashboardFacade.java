@@ -32,12 +32,13 @@ public class LearningDashboardFacade {
         User actor = permissionService.requireActor(actorEmail);
         Long userId = actor.getId();
 
-        long totalEnrolled = enrollmentRepository.countByUserId(userId);
+        long totalEnrolled = enrollmentRepository.countByUserIdAndStatusNot(userId, EnrollmentStatus.REFUNDED);
         long inProgress = enrollmentRepository.countByUserIdAndStatus(userId, EnrollmentStatus.ACTIVE);
         long completed = enrollmentRepository.countByUserIdAndStatus(userId, EnrollmentStatus.COMPLETED);
 
         List<Enrollment> recentEnrollments = enrollmentRepository
-                .findByUserIdOrderByEnrolledAtDesc(userId, PageRequest.of(0, RECENT_LIMIT))
+                .findByUserIdAndStatusNotOrderByEnrolledAtDesc(
+                        userId, EnrollmentStatus.REFUNDED, PageRequest.of(0, RECENT_LIMIT))
                 .getContent();
 
         List<EnrollmentResponse> recent = recentEnrollments.stream()

@@ -71,7 +71,7 @@ public class Enrollment {
     @Column(name = "progress_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal progressPercent;
 
-    @Column(name = "enrolled_at", nullable = false, updatable = false)
+    @Column(name = "enrolled_at", nullable = false)
     private LocalDateTime enrolledAt;
 
     @Column(name = "completed_at")

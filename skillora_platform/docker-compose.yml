@@ -74,6 +74,8 @@ services:
       PAYMENT_ENABLED: ${PAYMENT_ENABLED:-true}
       ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-PT24H}
       ORDER_EXPIRY_INTERVAL: ${ORDER_EXPIRY_INTERVAL:-PT5M}
+      REFUND_WINDOW: ${REFUND_WINDOW:-P7D}
+      REFUND_MAX_PROGRESS_PERCENT: ${REFUND_MAX_PROGRESS_PERCENT:-20}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}

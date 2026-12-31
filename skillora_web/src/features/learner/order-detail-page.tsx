@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { MarketplaceLayout } from "@/components/marketplace-layout";
 import { ErrorState, PageSkeleton } from "@/components/data-state";
 import { PageHeader } from "@/components/page-header";
+import { ReasonDialog } from "@/components/reason-dialog";
+import { refundMessage } from "@/components/refund-notice";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +18,7 @@ import { Separator } from "@/components/ui/separator";
 import { commerceApi } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
-import type { PaymentCreateResponse } from "@/lib/types";
+import type { Order, OrderItem, PaymentCreateResponse, Refund } from "@/lib/types";
 
 export function OrderDetailPage({ orderId }: { orderId: number }) {
   const queryClient = useQueryClient();
@@ -47,7 +49,18 @@ export function OrderDetailPage({ orderId }: { orderId: number }) {
     onError: (error) => toast.error((error as Error).message),
   });
 
+  const requestRefund = useMutation({
+    mutationFn: ({ itemId, reason }: { itemId: number; reason: string }) =>
+      commerceApi.requestRefund(orderId, itemId, reason),
+    onSuccess: () => {
+      toast.success("Refund requested");
+      queryClient.invalidateQueries({ queryKey: queryKeys.order(orderId) });
+    },
+    onError: (error) => toast.error((error as Error).message),
+  });
+
   const orderData = order.data;
+  const extraPayments = orderData?.refunds?.filter((refund) => !refund.orderItemId) ?? [];
 
   return (
     <MarketplaceLayout>
@@ -99,6 +112,12 @@ export function OrderDetailPage({ orderId }: { orderId: number }) {
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Course ID: #{item.courseId}
                           </p>
+                          <ItemRefund
+                            item={item}
+                            refunds={orderData.refunds?.filter((refund) => refund.orderItemId === item.id) ?? []}
+                            pending={requestRefund.isPending}
+                            onRequest={(reason) => requestRefund.mutate({ itemId: item.id!, reason })}
+                          />
                         </div>
                         <span className="font-semibold text-sm sm:text-base shrink-0">
                           {formatMoney(item.finalPrice ?? item.price, orderData.currency)}
@@ -109,12 +128,30 @@ export function OrderDetailPage({ orderId }: { orderId: number }) {
                   <Separator />
                   <div className="flex flex-wrap justify-between text-xs text-muted-foreground gap-2 pt-1">
                     <span>Order Date: {formatDate(orderData.createdAt)}</span>
-                    {orderData.status === "PAID" && (orderData as Record<string, unknown>).paidAt ? (
-                      <span>Paid Date: {formatDate(String((orderData as Record<string, unknown>).paidAt))}</span>
+                    {orderData.paidAt ? (
+                      <span>Paid Date: {formatDate(orderData.paidAt)}</span>
                     ) : null}
                   </div>
                 </CardContent>
               </Card>
+
+              {extraPayments.length > 0 ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base font-semibold">Payment we could not accept</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm">
+                    {extraPayments.map((refund) => (
+                      <p key={refund.id}>
+                        {refund.reason === "PAID_AFTER_CLOSED"
+                          ? "Your money arrived after this order had closed. "
+                          : "This order was paid more than once. "}
+                        {refundMessage(refund)}
+                      </p>
+                    ))}
+                  </CardContent>
+                </Card>
+              ) : null}
 
               {/* Actions card for pending orders */}
               {orderData.status === "PENDING" ? (
@@ -174,9 +211,7 @@ export function OrderDetailPage({ orderId }: { orderId: number }) {
                     </div>
                   ) : (
                     <div className="rounded-md border p-3 text-center text-sm text-muted-foreground bg-muted/20">
-                      {orderData.status === "PAID"
-                        ? "This order has been paid. Happy learning!"
-                        : "This order has been cancelled and cannot be paid."}
+                      {closedOrderMessage(orderData)}
                     </div>
                   )}
 
@@ -194,5 +229,54 @@ export function OrderDetailPage({ orderId }: { orderId: number }) {
         ) : null}
       </div>
     </MarketplaceLayout>
+  );
+}
+
+function closedOrderMessage(order: Order) {
+  switch (order.status) {
+    case "PAID":
+      return "This order has been paid. Happy learning!";
+    case "PARTIALLY_REFUNDED":
+      return "This order was paid, and part of it has been refunded.";
+    case "REFUNDED":
+      return "This order has been fully refunded.";
+    default:
+      return "This order is closed and cannot be paid.";
+  }
+}
+
+function ItemRefund({ item, refunds, pending, onRequest }: {
+  item: OrderItem;
+  refunds: Refund[];
+  pending: boolean;
+  onRequest: (reason: string) => void;
+}) {
+  const eligibility = item.refundEligibility;
+  const hasOpenRefund = refunds.some((refund) => refund.status !== "REJECTED");
+  return (
+    <div className="mt-2 space-y-2 text-xs text-muted-foreground">
+      {refunds.map((refund) => <p key={refund.id}>{refundMessage(refund)}</p>)}
+      {eligibility?.eligible ? (
+        <>
+          <p>
+            {eligibility.deadline
+              ? `Refundable until ${formatDate(eligibility.deadline)} while you have opened at most ${eligibility.allowedLessons} lesson(s). Opened so far: ${eligibility.openedLessons}.`
+              : "This course is no longer available, so you can ask for your money back."}
+          </p>
+          <ReasonDialog
+            title="Request a refund"
+            description="An admin reviews every request. Once approved, you lose access to this course and its certificate."
+            actionLabel="Request refund"
+            reasonLabel="Why do you want a refund?"
+            confirmLabel="Send request"
+            placeholder="e.g. The course covers a different topic..."
+            variant="default"
+            disabled={pending}
+            onConfirm={onRequest}
+          />
+        </>
+      ) : null}
+      {eligibility && !eligibility.eligible && !hasOpenRefund ? <p>No refund: {eligibility.message}</p> : null}
+    </div>
   );
 }

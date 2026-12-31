@@ -29,6 +29,8 @@ public class OrderResponse {
     private Long couponId;
     private String couponCode;
     private List<OrderItemResponse> items;
+    /** Set only when a single order is read, including money that arrived after the order closed. */
+    private List<RefundResponse> refunds;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
