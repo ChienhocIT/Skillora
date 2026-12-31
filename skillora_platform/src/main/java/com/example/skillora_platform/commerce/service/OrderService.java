@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.skillora_platform.commerce.dto.CheckoutRequest;
@@ -28,7 +29,6 @@ import com.example.skillora_platform.commerce.entity.OrderItem;
 import com.example.skillora_platform.commerce.entity.OrderStatus;
 import com.example.skillora_platform.commerce.entity.PaymentGateway;
 import com.example.skillora_platform.commerce.repository.CartItemRepository;
-import com.example.skillora_platform.commerce.repository.CouponRepository;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
 import com.example.skillora_platform.common.Constants;
 import com.example.skillora_platform.common.PageResponse;
@@ -62,7 +62,6 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final EntityManager entityManager;
     private final CartItemRepository cartItemRepository;
-    private final CouponRepository couponRepository;
     private final CourseRepository courseRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final CoursePermissionService permissionService;
@@ -70,7 +69,8 @@ public class OrderService {
     private final CouponService couponService;
     private final ApplicationEventPublisher eventPublisher;
 
-    @Transactional
+    /** READ_COMMITTED so the per-user coupon count is current once the coupon row lock is acquired. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderResponse checkout(CheckoutRequest request, String actorEmail) {
         User actor = permissionService.requireActor(actorEmail);
         Cart cart = cartService.findCartWithItems(actor);
@@ -83,7 +83,8 @@ public class OrderService {
         BigDecimal subtotal = scale(cartService.subtotal(cart));
         String currency = cartService.currencyOrDefault(cart);
         LocalDateTime now = LocalDateTime.now();
-        AppliedCoupon appliedCoupon = couponService.applyCoupon(request.getCouponCode(), subtotal, now);
+        AppliedCoupon appliedCoupon = couponService.reserveCoupon(
+                request.getCouponCode(), subtotal, actor, now);
         boolean freeCheckout = appliedCoupon.totalAmount().compareTo(BigDecimal.ZERO) == 0;
 
         Order order = Order.builder()
@@ -102,7 +103,6 @@ public class OrderService {
         Order saved = orderRepository.saveAndFlush(order);
         if (freeCheckout) {
             createEnrollments(saved, actor, now);
-            consumeCoupon(saved.getCoupon());
         }
         cartItemRepository.deleteByCartId(cart.getId());
         eventPublisher.publishEvent(new OrderCreatedEvent(saved.getId()));
@@ -147,6 +147,7 @@ public class OrderService {
             throw new BusinessException("Only PENDING orders can be cancelled", HttpStatus.CONFLICT);
         }
         order.setStatus(OrderStatus.CANCELLED);
+        couponService.releaseReservation(order.getCoupon());
         Order saved = orderRepository.save(order);
         eventPublisher.publishEvent(new OrderCancelledEvent(saved.getId()));
         log.info("User {} cancelled order {}", actor.getId(), saved.getId());
@@ -175,7 +176,6 @@ public class OrderService {
         order.setPaidAt(now);
         order.setFailureReason(null);
         createEnrollments(order, order.getUser(), now);
-        consumeCoupon(order.getCoupon());
         orderRepository.save(order);
         eventPublisher.publishEvent(new OrderPaidEvent(order.getId()));
         eventPublisher.publishEvent(new PaymentPaidEvent(order.getId(), paymentTransactionId));
@@ -278,14 +278,6 @@ public class OrderService {
             course.setTotalEnrollments(course.getTotalEnrollments() + 1);
             courseRepository.save(course);
         }
-    }
-
-    private void consumeCoupon(Coupon coupon) {
-        if (coupon == null) {
-            return;
-        }
-        coupon.setUsedCount(coupon.getUsedCount() + 1);
-        couponRepository.save(coupon);
     }
 
     private OrderResponse toResponse(Order order) {

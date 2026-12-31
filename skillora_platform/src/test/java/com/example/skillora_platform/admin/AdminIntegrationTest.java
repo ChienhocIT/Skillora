@@ -351,6 +351,27 @@ class AdminIntegrationTest {
     }
 
     @Test
+    void shouldSetKeepAndRemoveCouponLimitPerUser() throws Exception {
+        Coupon coupon = couponRepository.save(Coupon.builder()
+                .code("PER_USER_TEST").name("Per user").discountType(DiscountType.PERCENT)
+                .discountValue(BigDecimal.valueOf(20)).usedCount(3).active(true).build());
+
+        updateCouponAndExpectLimit(coupon.getId(), "{\"maxUsesPerUser\": 2}", 2);
+        updateCouponAndExpectLimit(coupon.getId(), "{\"name\": \"Renamed\"}", 2);
+        updateCouponAndExpectLimit(coupon.getId(), "{\"maxUsesPerUser\": 0}", null);
+        assertThat(couponRepository.findById(coupon.getId()).orElseThrow().getUsedCount()).isEqualTo(3);
+    }
+
+    private void updateCouponAndExpectLimit(Long id, String body, Integer expectedLimit) throws Exception {
+        mockMvc.perform(put(ADMIN_PREFIX + "/coupons/{id}", id)
+                        .header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+        assertThat(couponRepository.findById(id).orElseThrow().getMaxUsesPerUser()).isEqualTo(expectedLimit);
+    }
+
+    @Test
     void shouldDeactivateCoupon() throws Exception {
         Coupon coupon = couponRepository.save(Coupon.builder()
                 .code("DEACTIVATE_TEST").name("Deactivate test").discountType(DiscountType.FIXED)

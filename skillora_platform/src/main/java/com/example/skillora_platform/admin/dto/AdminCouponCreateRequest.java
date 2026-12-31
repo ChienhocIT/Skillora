@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -32,6 +33,9 @@ public class AdminCouponCreateRequest {
     private BigDecimal discountValue;
 
     private Integer maxUses;
+
+    @Min(value = 1, message = "Max uses per user must be at least 1")
+    private Integer maxUsesPerUser;
 
     @DecimalMin(value = "0.00", message = "Min order amount must be non-negative")
     private BigDecimal minOrderAmount;

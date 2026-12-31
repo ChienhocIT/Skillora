@@ -1,6 +1,7 @@
 package com.example.skillora_platform.commerce.repository;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -23,6 +24,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findDetailedById(@Param("id") Long id);
 
     long countByStatus(OrderStatus status);
+
+    long countByUserIdAndCouponIdAndStatusIn(Long userId, Long couponId, Collection<OrderStatus> statuses);
 
     @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM CommerceOrder o WHERE o.status = :status")
     BigDecimal sumTotalAmountByStatus(@Param("status") OrderStatus status);

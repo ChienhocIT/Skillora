@@ -46,6 +46,11 @@ public class Coupon extends BaseEntity {
     @Column(name = "max_uses")
     private Integer maxUses;
 
+    /** Maximum orders per user holding this coupon; null means unlimited. */
+    @Column(name = "max_uses_per_user")
+    private Integer maxUsesPerUser;
+
+    /** Reserved at checkout and released when an unpaid order is closed. Change only under a row lock. */
     @Column(name = "used_count", nullable = false)
     private int usedCount;
 

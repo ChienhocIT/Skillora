@@ -723,6 +723,7 @@ export function AdminCouponsPage() {
   const [discountType, setDiscountType] = React.useState("PERCENT");
   const [discountValue, setDiscountValue] = React.useState("10");
   const [maxUses, setMaxUses] = React.useState("100");
+  const [maxUsesPerUser, setMaxUsesPerUser] = React.useState("");
   const [minOrderAmount, setMinOrderAmount] = React.useState("0");
 
   const coupons = useQuery({
@@ -773,6 +774,7 @@ export function AdminCouponsPage() {
     setDiscountType("PERCENT");
     setDiscountValue("10");
     setMaxUses("100");
+    setMaxUsesPerUser("");
     setMinOrderAmount("0");
   };
 
@@ -783,6 +785,7 @@ export function AdminCouponsPage() {
     setDiscountType(coupon.discountType ?? "PERCENT");
     setDiscountValue(String(coupon.discountValue ?? 0));
     setMaxUses(String(coupon.maxUses ?? 100));
+    setMaxUsesPerUser(String(coupon.maxUsesPerUser ?? ""));
     setMinOrderAmount(String(coupon.minOrderAmount ?? 0));
   };
 
@@ -795,6 +798,7 @@ export function AdminCouponsPage() {
       discountType,
       discountValue: Number(discountValue),
       maxUses: Number(maxUses),
+      maxUsesPerUser: maxUsesPerUser ? Number(maxUsesPerUser) : null,
       minOrderAmount: Number(minOrderAmount),
     });
   };
@@ -810,6 +814,8 @@ export function AdminCouponsPage() {
         discountType,
         discountValue: Number(discountValue),
         maxUses: Number(maxUses),
+        // 0 tells the API to remove the limit.
+        maxUsesPerUser: Number(maxUsesPerUser),
         minOrderAmount: Number(minOrderAmount),
       },
     });
@@ -875,6 +881,10 @@ export function AdminCouponsPage() {
                     <Input id="maxUses" type="number" min="0" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} />
                   </div>
                   <div className="grid gap-1.5">
+                    <Label htmlFor="maxUsesPerUser">Max Uses Per User</Label>
+                    <Input id="maxUsesPerUser" type="number" min="1" value={maxUsesPerUser} onChange={(e) => setMaxUsesPerUser(e.target.value)} placeholder="Unlimited" />
+                  </div>
+                  <div className="grid gap-1.5">
                     <Label htmlFor="minOrder">Min Order VND</Label>
                     <Input id="minOrder" type="number" min="0" value={minOrderAmount} onChange={(e) => setMinOrderAmount(e.target.value)} />
                   </div>
@@ -924,6 +934,9 @@ export function AdminCouponsPage() {
                   </TableCell>
                   <TableCell>
                     {coupon.usedCount ?? 0} / {coupon.maxUses ?? "Unlimited"}
+                    {coupon.maxUsesPerUser ? (
+                      <p className="text-xs text-muted-foreground mt-1.5">{coupon.maxUsesPerUser} per user</p>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     {coupon.minOrderAmount ? formatMoney(coupon.minOrderAmount, "VND") : "None"}
@@ -1015,6 +1028,10 @@ export function AdminCouponsPage() {
                   <div className="grid gap-1.5">
                     <Label htmlFor="edit-maxUses">Max Uses</Label>
                     <Input id="edit-maxUses" type="number" min="0" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="edit-maxUsesPerUser">Max Uses Per User</Label>
+                    <Input id="edit-maxUsesPerUser" type="number" min="1" value={maxUsesPerUser} onChange={(e) => setMaxUsesPerUser(e.target.value)} placeholder="Unlimited" />
                   </div>
                   <div className="grid gap-1.5">
                     <Label htmlFor="edit-minOrder">Min Order VND</Label>

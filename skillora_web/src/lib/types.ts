@@ -436,6 +436,7 @@ export type Coupon = {
   type?: string;
   value?: number | string;
   maxUses?: number | null;
+  maxUsesPerUser?: number | null;
   usedCount?: number;
   minOrderAmount?: number | string | null;
   startsAt?: string | null;
