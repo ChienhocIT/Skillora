@@ -11,7 +11,7 @@ Bản đầu tiên, ngày 31/12/2026. Phần chính sách dưới đây là gi�
 
 | Trạng thái giảng viên | Soạn nháp | Gửi duyệt khóa/phiên bản | Bán và nhận học viên mới |
 |---|---|---|---|
-| Chưa xác minh email | Có | Không | Không, trừ người đã được duyệt từ trước V7 |
+| Chưa xác minh email | Có | Không | Không, trừ người đã được duyệt từ trước V9 |
 | `PENDING` | Có | Không | Không |
 | `APPROVED` | Có | Có | Có |
 | `REJECTED` (sửa hồ sơ và gửi lại được) | Có | Không | Không |
@@ -33,7 +33,9 @@ Bản đầu tiên, ngày 31/12/2026. Phần chính sách dưới đây là gi�
 
 Cấu hình tùy chọn: `EMAIL_VERIFICATION_URL` (mặc định theo `FRONTEND_URL`), `EMAIL_VERIFICATION_TTL`, `EMAIL_VERIFICATION_RESEND_COOLDOWN`, `RATE_LIMIT_EMAIL_VERIFICATION`.
 
-## Migration V7
+## Migration V9
+
+V7 và V8 dành cho PR 3 và PR 2. PR này phải merge sau cả hai: Flyway không chạy migration có số nhỏ hơn số đã áp dụng.
 
 - Thêm bảng `email_verification_tokens` và các cột duyệt trong `instructor_profiles`.
 - Giảng viên cũ được chuyển sang `APPROVED` nếu `verified = true` hoặc từng có khóa học được xuất bản. Những người còn lại là `PENDING`.
