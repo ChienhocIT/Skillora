@@ -2,14 +2,19 @@ package com.example.skillora_platform.commerce;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +43,7 @@ import com.example.skillora_platform.commerce.entity.OrderStatus;
 import com.example.skillora_platform.commerce.entity.PaymentGateway;
 import com.example.skillora_platform.commerce.entity.PaymentTransaction;
 import com.example.skillora_platform.commerce.entity.TxStatus;
+import com.example.skillora_platform.commerce.dto.CheckoutRequest;
 import com.example.skillora_platform.commerce.dto.MomoIpnRequest;
 import com.example.skillora_platform.commerce.repository.CartItemRepository;
 import com.example.skillora_platform.commerce.repository.CartRepository;
@@ -46,9 +52,11 @@ import com.example.skillora_platform.commerce.repository.OrderItemRepository;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
 import com.example.skillora_platform.commerce.repository.PaymentTransactionRepository;
 import com.example.skillora_platform.commerce.repository.WishlistRepository;
+import com.example.skillora_platform.commerce.service.CouponService;
 import com.example.skillora_platform.commerce.service.MomoClient;
 import com.example.skillora_platform.commerce.service.MomoCreatePaymentPayload;
 import com.example.skillora_platform.commerce.service.MomoCreatePaymentResult;
+import com.example.skillora_platform.commerce.service.OrderService;
 import com.example.skillora_platform.commerce.service.PaymentService;
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseLevel;
@@ -57,6 +65,7 @@ import com.example.skillora_platform.course.repository.CourseRepository;
 import com.example.skillora_platform.enrollment.entity.Enrollment;
 import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
+import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.notification.entity.NotificationType;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
 import com.example.skillora_platform.support.InstructorFixtures;
@@ -103,6 +112,8 @@ class CommerceIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtService jwtService;
     @Autowired private PaymentService paymentService;
+    @Autowired private OrderService orderService;
+    @Autowired private CouponService couponService;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
@@ -264,7 +275,7 @@ class CommerceIntegrationTest {
     }
 
     @Test
-    void shouldCheckoutPaidCartAsPendingWithoutEnrollmentAndWithoutConsumingCoupon() throws Exception {
+    void shouldCheckoutPaidCartAsPendingWithoutEnrollmentAndReserveCoupon() throws Exception {
         Course course = createCourse("Paid Checkout Course", money("200000"), CourseStatus.PUBLISHED, false);
         Coupon coupon = createCoupon("SAVE20", DiscountType.PERCENT, money("20"), 100, 0, null,
                 true, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
@@ -283,7 +294,7 @@ class CommerceIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].finalPrice").value(160000.0));
 
         assertThat(enrollmentRepository.existsByUserIdAndCourseId(student.getId(), course.getId())).isFalse();
-        assertThat(couponRepository.findById(coupon.getId()).orElseThrow().getUsedCount()).isZero();
+        assertThat(couponRepository.findById(coupon.getId()).orElseThrow().getUsedCount()).isEqualTo(1);
 
         mockMvc.perform(get("/api/v1/cart")
                         .header("Authorization", bearer(studentToken)))
@@ -664,6 +675,122 @@ class CommerceIntegrationTest {
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(paymentTransactionRepository.findById(txId).orElseThrow().getStatus()).isEqualTo(TxStatus.PENDING);
         assertThat(enrollmentRepository.countByUserId(student.getId())).isZero();
+    }
+
+    @Test
+    void shouldReleaseReservedCouponExactlyOnceWhenOrderIsCancelled() throws Exception {
+        Coupon coupon = createLimitedCoupon("RELEASE", 1, 1);
+        Long orderId = checkoutWithCoupon("Release first", "RELEASE", studentToken, 201).at("/data/id").asLong();
+        assertThat(usedCount(coupon)).isEqualTo(1);
+        checkoutWithCoupon("Release blocked", "RELEASE", otherStudentToken, 400);
+
+        cancel(orderId, 200);
+        assertThat(usedCount(coupon)).isZero();
+        cancel(orderId, 409);
+        assertThat(usedCount(coupon)).isZero();
+
+        // Both the global use and the student's own use are available again.
+        checkoutWithCoupon("Release second", "RELEASE", studentToken, 201);
+        assertThat(usedCount(coupon)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldEnforceCouponLimitPerUserOnValidateAndCheckout() throws Exception {
+        Coupon coupon = createLimitedCoupon("PERUSER", null, 1);
+        checkoutWithCoupon("Per user first", "PERUSER", studentToken, 201);
+
+        checkoutWithCoupon("Per user second", "PERUSER", studentToken, 400);
+        validateCoupon("PERUSER", status().isBadRequest());
+        assertThat(usedCount(coupon)).isEqualTo(1);
+        assertThat(cartItemRepository.count()).isEqualTo(1);
+
+        checkoutWithCoupon("Per user other", "PERUSER", otherStudentToken, 201);
+        assertThat(usedCount(coupon)).isEqualTo(2);
+    }
+
+    @Test
+    void shouldNotOversellLastCouponUseAcrossConcurrentCheckouts() throws Exception {
+        Coupon coupon = createLimitedCoupon("LASTONE", 1, null);
+        Course course = createCourse("Last coupon use", money("200000"), CourseStatus.PUBLISHED, false);
+        addToCart(course.getId(), studentToken, status().isCreated());
+        addToCart(course.getId(), otherStudentToken, status().isCreated());
+
+        assertThat(checkoutConcurrently(coupon, "LASTONE", student, otherStudent))
+                .containsExactlyInAnyOrder(true, false);
+        assertThat(usedCount(coupon)).isEqualTo(1);
+        assertThat(orderRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldEnforceLimitPerUserAcrossConcurrentCheckoutsBySameUser() throws Exception {
+        Coupon coupon = createLimitedCoupon("SAMEUSER", 100, 1);
+        Course course = createCourse("Same user race", money("200000"), CourseStatus.PUBLISHED, false);
+        addToCart(course.getId(), studentToken, status().isCreated());
+
+        assertThat(checkoutConcurrently(coupon, "SAMEUSER", student, student))
+                .containsExactlyInAnyOrder(true, false);
+        assertThat(usedCount(coupon)).isEqualTo(1);
+        assertThat(orderRepository.count()).isEqualTo(1);
+    }
+
+    /**
+     * Holds the coupon row lock until both checkouts have started, so each has already read the coupon
+     * before either can reserve it. Returns whether each checkout succeeded.
+     */
+    private List<Boolean> checkoutConcurrently(Coupon coupon, String code, User... users) throws Exception {
+        CheckoutRequest request = new CheckoutRequest();
+        request.setCouponCode(code);
+        var executor = Executors.newFixedThreadPool(users.length);
+        try {
+            List<Future<Boolean>> futures = new TransactionTemplate(transactionManager).execute(transaction -> {
+                couponService.lockCoupon(coupon.getId());
+                List<Future<Boolean>> started = Arrays.stream(users).map(user -> executor.submit(() -> {
+                    try {
+                        orderService.checkout(request, user.getEmail());
+                        return true;
+                    } catch (BusinessException ex) {
+                        assertThat(ex.getMessage()).contains("limit");
+                        return false;
+                    }
+                })).toList();
+                // Neither checkout may finish while the coupon row is locked elsewhere.
+                for (Future<Boolean> future : started) {
+                    assertThatThrownBy(() -> future.get(500, TimeUnit.MILLISECONDS))
+                            .isInstanceOf(TimeoutException.class);
+                }
+                return started;
+            });
+            List<Boolean> results = new ArrayList<>();
+            for (Future<Boolean> future : futures) results.add(future.get(20, TimeUnit.SECONDS));
+            return results;
+        } finally {
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    private JsonNode checkoutWithCoupon(String title, String code, String accessToken, int expectedStatus)
+            throws Exception {
+        Course course = createCourse(title, money("200000"), CourseStatus.PUBLISHED, false);
+        addToCart(course.getId(), accessToken, status().isCreated());
+        return postJson("/api/v1/orders/checkout", "{\"couponCode\":\"" + code + "\"}",
+                accessToken, status().is(expectedStatus));
+    }
+
+    private void cancel(Long orderId, int expectedStatus) throws Exception {
+        mockMvc.perform(patch("/api/v1/orders/{id}/cancel", orderId).header("Authorization", bearer(studentToken)))
+                .andExpect(status().is(expectedStatus));
+    }
+
+    private int usedCount(Coupon coupon) {
+        return couponRepository.findById(coupon.getId()).orElseThrow().getUsedCount();
+    }
+
+    private Coupon createLimitedCoupon(String code, Integer maxUses, Integer maxUsesPerUser) {
+        Coupon coupon = createCoupon(code, DiscountType.PERCENT, money("20"), maxUses, 0, null,
+                true, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
+        coupon.setMaxUsesPerUser(maxUsesPerUser);
+        return couponRepository.save(coupon);
     }
 
     private JsonNode addToCart(Long courseId, String accessToken, ResultMatcher expectedStatus) throws Exception {
