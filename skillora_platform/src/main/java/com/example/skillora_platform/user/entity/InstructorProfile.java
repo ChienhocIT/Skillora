@@ -1,11 +1,19 @@
 package com.example.skillora_platform.user.entity;
 
+import java.time.LocalDateTime;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import com.example.skillora_platform.common.BaseEntity;
 
@@ -43,6 +51,26 @@ public class InstructorProfile extends BaseEntity {
     @Column(name = "payout_account")
     private String payoutAccount;
 
+    /** True only while reviewStatus is APPROVED; kept for the existing public API and column. */
     @Column(name = "verified", nullable = false)
     private boolean verified;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "review_status", nullable = false, length = 30)
+    private InstructorReviewStatus reviewStatus = InstructorReviewStatus.PENDING;
+
+    @Column(name = "review_reason", length = 1000)
+    private String reviewReason;
+
+    @Column(name = "submitted_at")
+    private LocalDateTime submittedAt;
+
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by_id")
+    private User reviewedBy;
 }

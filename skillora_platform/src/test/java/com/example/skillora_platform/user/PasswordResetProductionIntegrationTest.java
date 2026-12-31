@@ -9,6 +9,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,9 +27,14 @@ import com.example.skillora_platform.user.repository.PasswordResetTokenRepositor
 import com.example.skillora_platform.user.repository.RefreshTokenRepository;
 import com.example.skillora_platform.user.repository.RoleRepository;
 import com.example.skillora_platform.user.repository.UserProfileRepository;
+import com.example.skillora_platform.user.repository.EmailVerificationTokenRepository;
 import com.example.skillora_platform.user.repository.UserRepository;
+import com.example.skillora_platform.user.service.JwtService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -72,10 +78,15 @@ class PasswordResetProductionIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
     @Autowired private UserRepository userRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired private UserProfileRepository userProfileRepository;
     @Autowired private InstructorProfileRepository instructorProfileRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired private JwtService jwtService;
 
     @MockitoBean private JavaMailSender mailSender;
 
@@ -85,6 +96,7 @@ class PasswordResetProductionIntegrationTest {
         refreshTokenRepository.deleteAll();
         instructorProfileRepository.deleteAll();
         userProfileRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -112,6 +124,25 @@ class PasswordResetProductionIntegrationTest {
                 .contains("https://app.skillora.test/reset-password?token=")
                 .doesNotContain("{token}");
         assertThat(passwordResetTokenRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotExposeVerificationTokenAndReportMailFailureOnResend() throws Exception {
+        createUser("verify-prod@example.com", "Verify Prod User");
+        User user = userRepository.findByEmailIgnoreCase("verify-prod@example.com").orElseThrow();
+        user.setEmailVerified(false);
+        userRepository.save(user);
+        String bearer = "Bearer " + jwtService.generateAccessToken(user);
+
+        doThrow(new MailSendException("smtp down")).when(mailSender).send(any(SimpleMailMessage.class));
+        mockMvc.perform(post("/api/v1/auth/verify-email/resend").header("Authorization", bearer))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(emailVerificationTokenRepository.count()).isZero();
+
+        doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+        mockMvc.perform(post("/api/v1/auth/verify-email/resend").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.verificationToken").doesNotExist());
     }
 
     private void createUser(String email, String fullName) {

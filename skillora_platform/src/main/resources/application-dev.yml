@@ -25,3 +25,9 @@ logging:
     com.example.skillora_platform: DEBUG
     org.springframework.security: INFO
     org.hibernate.SQL: DEBUG
+
+skillora:
+  auth:
+    email-verification:
+      # Local mail is usually not configured, so allow an immediate resend to get the dev token.
+      resend-cooldown: ${EMAIL_VERIFICATION_RESEND_COOLDOWN:PT0S}

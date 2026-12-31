@@ -59,11 +59,14 @@ import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.notification.entity.NotificationType;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
+import com.example.skillora_platform.support.InstructorFixtures;
 import com.example.skillora_platform.user.entity.Role;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
 import com.example.skillora_platform.user.entity.UserStatus;
 import com.example.skillora_platform.user.repository.RoleRepository;
+import com.example.skillora_platform.user.repository.EmailVerificationTokenRepository;
+import com.example.skillora_platform.user.repository.InstructorProfileRepository;
 import com.example.skillora_platform.user.repository.UserRepository;
 import com.example.skillora_platform.user.service.JwtService;
 
@@ -104,6 +107,12 @@ class CommerceIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
     @Autowired private UserRepository userRepository;
+
+    @Autowired
+    private InstructorProfileRepository instructorProfileRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired private CourseRepository courseRepository;
     @Autowired private EnrollmentRepository enrollmentRepository;
     @Autowired private WishlistRepository wishlistRepository;
@@ -858,7 +867,7 @@ class CommerceIntegrationTest {
                 .emailVerified(true)
                 .roles(new HashSet<>(Set.of(role)))
                 .build();
-        return userRepository.save(user);
+        return InstructorFixtures.approveIfInstructor(instructorProfileRepository, userRepository.save(user));
     }
 
     private String token(User user) {
@@ -889,6 +898,8 @@ class CommerceIntegrationTest {
         orderRepository.deleteAll();
         couponRepository.deleteAll();
         courseRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
+        instructorProfileRepository.deleteAll();
         userRepository.deleteAll();
     }
 }

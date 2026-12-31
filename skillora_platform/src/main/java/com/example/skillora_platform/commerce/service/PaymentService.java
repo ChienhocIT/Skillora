@@ -36,6 +36,7 @@ import com.example.skillora_platform.course.service.CoursePermissionService;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,7 @@ public class PaymentService {
     private static final String DEFAULT_IP = "127.0.0.1";
     private static final String VND = "VND";
 
+    private final InstructorAccessService instructorAccessService;
     private final OrderRepository orderRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final CoursePermissionService permissionService;
@@ -299,6 +301,10 @@ public class PaymentService {
         }
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new BusinessException("Only PENDING orders can be paid", HttpStatus.CONFLICT);
+        }
+        if (order.getItems().stream()
+                .anyMatch(item -> !instructorAccessService.canSell(item.getCourse().getInstructor()))) {
+            throw new BusinessException("This order contains a course that is no longer on sale", HttpStatus.CONFLICT);
         }
         if (order.getTotalAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("Zero-total orders do not need gateway payment", HttpStatus.BAD_REQUEST);

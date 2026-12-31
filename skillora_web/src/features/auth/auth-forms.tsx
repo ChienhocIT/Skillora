@@ -136,7 +136,7 @@ export function RegisterForm() {
     mutationFn: (values: z.infer<typeof registerSchema>) => authApi.register(values),
     onSuccess: (auth) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.me });
-      toast.success("Account created");
+      toast.success("Account created. Check your inbox to verify your email.");
       router.push(roleHome(auth));
     },
   });

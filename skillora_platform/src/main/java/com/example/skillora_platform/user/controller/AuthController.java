@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.skillora_platform.common.ApiResponse;
 import com.example.skillora_platform.common.Constants;
 import com.example.skillora_platform.user.dto.AuthResponse;
+import com.example.skillora_platform.user.dto.EmailVerificationResponse;
 import com.example.skillora_platform.user.dto.ForgotPasswordRequest;
 import com.example.skillora_platform.user.dto.LoginRequest;
 import com.example.skillora_platform.user.dto.OAuthExchangeRequest;
@@ -26,7 +27,9 @@ import com.example.skillora_platform.user.dto.RegisterRequest;
 import com.example.skillora_platform.user.dto.ResetPasswordRequest;
 import com.example.skillora_platform.user.dto.TokenRefreshRequest;
 import com.example.skillora_platform.user.dto.UserResponse;
+import com.example.skillora_platform.user.dto.VerifyEmailRequest;
 import com.example.skillora_platform.user.service.AuthService;
+import com.example.skillora_platform.user.service.EmailVerificationService;
 import com.example.skillora_platform.user.service.OAuthLoginCodeService;
 import com.example.skillora_platform.user.service.PasswordResetService;
 
@@ -40,6 +43,7 @@ public class AuthController {
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
     private final OAuthLoginCodeService loginCodeService;
+    private final EmailVerificationService emailVerificationService;
 
     @PostMapping("/oauth2/exchange")
     public ApiResponse<AuthResponse> exchangeOAuthCode(
@@ -96,6 +100,18 @@ public class AuthController {
     public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordResetService.resetPassword(request.getToken(), request.getPassword());
         return ApiResponse.success("Password reset successfully");
+    }
+
+    @PostMapping("/verify-email")
+    public ApiResponse<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        emailVerificationService.verify(request.getToken());
+        return ApiResponse.success("Email verified successfully");
+    }
+
+    @PostMapping("/verify-email/resend")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<EmailVerificationResponse> resendVerificationEmail(@AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.success(emailVerificationService.resend(jwt.getSubject()));
     }
 
     @GetMapping("/me")

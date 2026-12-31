@@ -47,11 +47,14 @@ import com.example.skillora_platform.enrollment.repository.LessonProgressReposit
 import com.example.skillora_platform.notification.repository.NotificationRepository;
 import com.example.skillora_platform.review.repository.ReviewLikeRepository;
 import com.example.skillora_platform.review.repository.ReviewRepository;
+import com.example.skillora_platform.support.InstructorFixtures;
 import com.example.skillora_platform.user.entity.Role;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
 import com.example.skillora_platform.user.entity.UserStatus;
 import com.example.skillora_platform.user.repository.RoleRepository;
+import com.example.skillora_platform.user.repository.EmailVerificationTokenRepository;
+import com.example.skillora_platform.user.repository.InstructorProfileRepository;
 import com.example.skillora_platform.user.repository.UserRepository;
 import com.example.skillora_platform.user.service.JwtService;
 
@@ -77,6 +80,12 @@ class AdminIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
     @Autowired private UserRepository userRepository;
+
+    @Autowired
+    private InstructorProfileRepository instructorProfileRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired private CourseRepository courseRepository;
     @Autowired private SectionRepository sectionRepository;
     @Autowired private LessonRepository lessonRepository;
@@ -481,7 +490,7 @@ class AdminIntegrationTest {
                 .emailVerified(true)
                 .roles(new HashSet<>(Set.of(role)))
                 .build();
-        return userRepository.save(user);
+        return InstructorFixtures.approveIfInstructor(instructorProfileRepository, userRepository.save(user));
     }
 
     private String token(User user) {
@@ -520,6 +529,8 @@ class AdminIntegrationTest {
         lessonRepository.deleteAll();
         sectionRepository.deleteAll();
         courseRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
+        instructorProfileRepository.deleteAll();
         userRepository.deleteAll();
     }
 }

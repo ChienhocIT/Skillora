@@ -41,6 +41,7 @@ import com.example.skillora_platform.course.repository.SectionRepository;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -62,6 +63,7 @@ public class CourseVersionService {
     private final CoursePublishingReadinessService publishingReadinessService;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
+    private final InstructorAccessService instructorAccessService;
 
     @Transactional
     public CourseVersionResponse createDraftVersion(Long courseId, String actorEmail) {
@@ -160,6 +162,7 @@ public class CourseVersionService {
         if (version.getStatus() != CourseVersionStatus.DRAFT) {
             throw new BusinessException("Only DRAFT versions can be submitted for review", HttpStatus.CONFLICT);
         }
+        instructorAccessService.requireCanPublish(version.getCourse().getInstructor());
         publishingReadinessService.requirePublishedVideoLessonsReady(version.getCourse().getId());
 
         version.setStatus(CourseVersionStatus.REVIEWING);
@@ -185,6 +188,7 @@ public class CourseVersionService {
         }
 
         Course course = version.getCourse();
+        instructorAccessService.requireCanPublish(course.getInstructor());
         String oldValues = auditJson(course);
         course.setTitle(version.getTitle());
         course.setSubtitle(version.getSubtitle());

@@ -3,6 +3,8 @@ package com.example.skillora_platform.course.spec;
 import java.util.Locale;
 
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 
 import org.springframework.data.jpa.domain.Specification;
 
@@ -10,14 +12,36 @@ import com.example.skillora_platform.course.entity.Category;
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseLevel;
 import com.example.skillora_platform.course.entity.CourseStatus;
+import com.example.skillora_platform.user.entity.InstructorProfile;
+import com.example.skillora_platform.user.entity.InstructorReviewStatus;
+import com.example.skillora_platform.user.entity.RoleName;
+import com.example.skillora_platform.user.entity.User;
 
 public final class CourseSpecifications {
 
     private CourseSpecifications() {
     }
 
+    /** Mirrors InstructorAccessService.canSell so the catalog does not list courses that cannot be bought. */
+    private static Specification<Course> instructorCanSell() {
+        return (root, query, criteriaBuilder) -> {
+            Subquery<Long> approved = query.subquery(Long.class);
+            Root<InstructorProfile> profile = approved.from(InstructorProfile.class);
+            approved.select(profile.get("id")).where(
+                    criteriaBuilder.equal(profile.get("user"), root.get("instructor")),
+                    criteriaBuilder.equal(profile.get("reviewStatus"), InstructorReviewStatus.APPROVED));
+
+            Subquery<Long> admin = query.subquery(Long.class);
+            Root<User> owner = admin.from(User.class);
+            admin.select(owner.get("id")).where(
+                    criteriaBuilder.equal(owner, root.get("instructor")),
+                    criteriaBuilder.equal(owner.join("roles").get("name"), RoleName.ADMIN));
+            return criteriaBuilder.or(criteriaBuilder.exists(approved), criteriaBuilder.exists(admin));
+        };
+    }
+
     public static Specification<Course> publicCatalog(String search, CourseLevel level, Integer categoryId) {
-        Specification<Course> specification = published().and(notDeleted());
+        Specification<Course> specification = published().and(notDeleted()).and(instructorCanSell());
         Specification<Course> searchSpecification = search(search);
         Specification<Course> levelSpecification = level(level);
         Specification<Course> categorySpecification = category(categoryId);

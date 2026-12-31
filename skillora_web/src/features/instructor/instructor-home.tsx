@@ -13,6 +13,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InstructorStatusNotice } from "@/features/instructor/instructor-status-notice";
 import { instructorApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -51,6 +52,8 @@ export function InstructorHomePage() {
           </Button>
         }
       />
+
+      <InstructorStatusNotice />
 
       {courses.isLoading ? <PageSkeleton rows={4} /> : null}
       {courses.isError ? (

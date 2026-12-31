@@ -25,6 +25,7 @@ import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.service.InstructorAccessService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,6 +41,7 @@ public class CartService {
     private final EnrollmentRepository enrollmentRepository;
     private final CoursePermissionService permissionService;
     private final EntityManager entityManager;
+    private final InstructorAccessService instructorAccessService;
 
     @Transactional(readOnly = true)
     public CartResponse getCart(String actorEmail) {
@@ -159,7 +161,7 @@ public class CartService {
     private Course findPurchasableCourse(Long courseId) {
         Course course = courseRepository.findByIdAndDeletedAtIsNull(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + courseId));
-        if (course.getStatus() != CourseStatus.PUBLISHED) {
+        if (course.getStatus() != CourseStatus.PUBLISHED || !instructorAccessService.canSell(course.getInstructor())) {
             throw new BusinessException("Course is not available for purchase", HttpStatus.BAD_REQUEST);
         }
         return course;
