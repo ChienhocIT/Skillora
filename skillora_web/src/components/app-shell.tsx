@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as React from "react";
 import {
+  Banknote,
   Bell,
   BookOpen,
   Bot,
@@ -24,6 +25,7 @@ import {
   UserCheck,
   UserRound,
   Users,
+  Wallet,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -57,6 +59,7 @@ const groups: { title: string; role: UserRole | null; items: NavItem[] }[] = [
       { href: "/instructor", label: "My courses", icon: BookOpen, exact: true },
       { href: "/instructor/courses/new", label: "New course", icon: PenLine },
       { href: "/instructor/grading", label: "Grading", icon: ClipboardCheck },
+      { href: "/instructor/earnings", label: "Earnings", icon: Wallet },
     ],
   },
   {
@@ -71,6 +74,7 @@ const groups: { title: string; role: UserRole | null; items: NavItem[] }[] = [
       { href: "/admin/categories", label: "Categories", icon: Layers },
       { href: "/admin/coupons", label: "Coupons", icon: TicketPercent },
       { href: "/admin/refunds", label: "Refunds", icon: Undo2 },
+      { href: "/admin/payouts", label: "Payouts", icon: Banknote },
       { href: "/admin/audit-logs", label: "Audit logs", icon: ScrollText },
     ],
   },

@@ -15,6 +15,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,20 +47,35 @@ public class LessonVideoService {
     private final BunnyStreamProperties bunnyStreamProperties;
     private final BunnyStreamUrlService bunnyStreamUrlService;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
+    /** Not transactional as a whole: a slow Bunny must not hold a database connection while we wait. */
     public LessonVideoUploadUrlResponse createUploadUrl(
             Long lessonId,
             LessonVideoUploadUrlRequest request,
             String actorEmail
     ) {
+        String title = transactionTemplate.execute(
+                status -> requireUploadable(lessonId, request, actorEmail).getTitle());
+        requireSignatureConfig();
+        BunnyVideoCreated createdVideo = bunnyStreamClient.createVideo(title);
+        return transactionTemplate.execute(status -> saveUpload(
+                requireUploadable(lessonId, request, actorEmail), request, createdVideo));
+    }
+
+    private Lesson requireUploadable(Long lessonId, LessonVideoUploadUrlRequest request, String actorEmail) {
         Lesson lesson = lessonService.findActiveLesson(lessonId);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
         permissionService.requireEditable(lesson.getSection().getCourse(), actor);
         validateUploadRequest(lesson, request);
-        requireSignatureConfig();
+        return lesson;
+    }
 
-        BunnyVideoCreated createdVideo = bunnyStreamClient.createVideo(lesson.getTitle());
+    private LessonVideoUploadUrlResponse saveUpload(
+            Lesson lesson,
+            LessonVideoUploadUrlRequest request,
+            BunnyVideoCreated createdVideo
+    ) {
         LessonVideo lessonVideo = lessonVideoRepository.findByLessonId(lesson.getId())
                 .orElseGet(() -> LessonVideo.builder()
                         .lesson(lesson)

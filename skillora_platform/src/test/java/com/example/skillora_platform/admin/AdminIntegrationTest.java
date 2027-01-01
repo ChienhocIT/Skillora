@@ -16,10 +16,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.example.skillora_platform.admin.entity.AuditLog;
 import com.example.skillora_platform.admin.repository.AuditLogRepository;
-import com.example.skillora_platform.admin.repository.CourseStatsRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentSubmissionRepository;
 import com.example.skillora_platform.chat.repository.ChatConversationRepository;
@@ -48,6 +48,7 @@ import com.example.skillora_platform.enrollment.repository.CourseCertificateRepo
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.enrollment.repository.LessonProgressRepository;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
+import com.example.skillora_platform.payout.repository.RevenueEntryRepository;
 import com.example.skillora_platform.review.repository.ReviewLikeRepository;
 import com.example.skillora_platform.review.repository.ReviewRepository;
 import com.example.skillora_platform.support.InstructorFixtures;
@@ -104,13 +105,13 @@ class AdminIntegrationTest {
     @Autowired private WishlistRepository wishlistRepository;
     @Autowired private CouponRepository couponRepository;
     @Autowired private OrderRepository orderRepository;
+    @Autowired private RevenueEntryRepository revenueEntryRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private ChatConversationRepository chatConversationRepository;
     @Autowired private ChatMessageRepository chatMessageRepository;
     @Autowired private AuditLogRepository auditLogRepository;
-    @Autowired private CourseStatsRepository courseStatsRepository;
 
     private User admin;
     private User instructor;
@@ -387,6 +388,26 @@ class AdminIntegrationTest {
     }
 
     @Test
+    void shouldRemoveTotalCouponLimit() throws Exception {
+        Coupon coupon = couponRepository.save(Coupon.builder()
+                .code("TOTAL_TEST").name("Total").discountType(DiscountType.PERCENT)
+                .discountValue(BigDecimal.valueOf(20)).maxUses(5).usedCount(3).active(true).build());
+
+        updateCoupon(coupon.getId(), "{\"name\": \"Renamed\"}").andExpect(status().isOk());
+        assertThat(couponRepository.findById(coupon.getId()).orElseThrow().getMaxUses()).isEqualTo(5);
+        updateCoupon(coupon.getId(), "{\"maxUses\": -1}").andExpect(status().isBadRequest());
+        updateCoupon(coupon.getId(), "{\"maxUses\": 0}").andExpect(status().isOk());
+        assertThat(couponRepository.findById(coupon.getId()).orElseThrow().getMaxUses()).isNull();
+    }
+
+    private ResultActions updateCoupon(Long id, String body) throws Exception {
+        return mockMvc.perform(put(ADMIN_PREFIX + "/coupons/{id}", id)
+                .header("Authorization", bearer(adminToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    @Test
     void shouldDeactivateCoupon() throws Exception {
         Coupon coupon = couponRepository.save(Coupon.builder()
                 .code("DEACTIVATE_TEST").name("Deactivate test").discountType(DiscountType.FIXED)
@@ -535,7 +556,6 @@ class AdminIntegrationTest {
 
     private void cleanDatabase() {
         auditLogRepository.deleteAll();
-        courseStatsRepository.deleteAll();
         notificationRepository.deleteAll();
         chatMessageRepository.deleteAll();
         chatConversationRepository.deleteAll();
@@ -550,6 +570,7 @@ class AdminIntegrationTest {
         cartRepository.deleteAll();
         wishlistRepository.deleteAll();
         paymentTransactionRepository.deleteAll();
+        revenueEntryRepository.deleteAll();
         orderItemRepository.deleteAll();
         orderRepository.deleteAll();
         couponRepository.deleteAll();

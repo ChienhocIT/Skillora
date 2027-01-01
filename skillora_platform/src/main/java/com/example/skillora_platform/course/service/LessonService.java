@@ -53,7 +53,9 @@ public class LessonService {
         Section section = sectionService.findActiveSection(sectionId);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
         permissionService.requireEditable(section.getCourse(), actor);
-        int orderIndex = defaultInt(request.getOrderIndex());
+        int orderIndex = request.getOrderIndex() == null
+                ? lessonRepository.nextOrderIndex(sectionId)
+                : request.getOrderIndex();
         ensureUniqueOrder(sectionId, orderIndex, null);
 
         Lesson lesson = Lesson.builder()
@@ -105,7 +107,7 @@ public class LessonService {
         Course course = lesson.getSection().getCourse();
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
         permissionService.requireEditable(course, actor);
-        int orderIndex = defaultInt(request.getOrderIndex());
+        int orderIndex = request.getOrderIndex() == null ? lesson.getOrderIndex() : request.getOrderIndex();
         ensureUniqueOrder(lesson.getSection().getId(), orderIndex, id);
 
         lesson.setTitle(request.getTitle().trim());

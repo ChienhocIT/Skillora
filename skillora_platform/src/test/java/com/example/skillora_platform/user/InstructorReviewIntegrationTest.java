@@ -43,6 +43,7 @@ import com.example.skillora_platform.course.repository.CourseVersionRepository;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.notification.entity.NotificationType;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
+import com.example.skillora_platform.payout.repository.RevenueEntryRepository;
 import com.example.skillora_platform.user.entity.InstructorProfile;
 import com.example.skillora_platform.user.entity.InstructorReviewStatus;
 import com.example.skillora_platform.user.entity.Role;
@@ -72,6 +73,7 @@ class InstructorReviewIntegrationTest {
     @Autowired private CartRepository cartRepository;
     @Autowired private CartItemRepository cartItemRepository;
     @Autowired private OrderRepository orderRepository;
+    @Autowired private RevenueEntryRepository revenueEntryRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
     @Autowired private EnrollmentRepository enrollmentRepository;
     @Autowired private SectionRepository sectionRepository;
@@ -99,6 +101,7 @@ class InstructorReviewIntegrationTest {
         auditLogRepository.deleteAll();
         enrollmentRepository.deleteAll();
         paymentTransactionRepository.deleteAll();
+        revenueEntryRepository.deleteAll();
         orderRepository.deleteAll();
         cartItemRepository.deleteAll();
         cartRepository.deleteAll();
@@ -199,6 +202,15 @@ class InstructorReviewIntegrationTest {
 
         approve().andExpect(status().isOk());
         catalogSize(3);
+
+        setAccountStatus("BANNED");
+        catalogSize(0);
+        call(newStudent, HttpMethod.POST, "/api/v1/cart/" + paid.getId(), null).andExpect(status().isBadRequest());
+        call(student, HttpMethod.POST, "/api/v1/payments/vnpay/create", "{\"orderId\":" + pendingOrder.getId() + "}")
+                .andExpect(status().isConflict());
+        setAccountStatus("ACTIVE");
+        catalogSize(3);
+
         call(student, HttpMethod.POST, "/api/v1/payments/vnpay/create", "{\"orderId\":" + pendingOrder.getId() + "}")
                 .andExpect(status().is2xxSuccessful());
     }
@@ -256,6 +268,11 @@ class InstructorReviewIntegrationTest {
     private ResultActions decide(String action) throws Exception {
         return call(admin, HttpMethod.PATCH, "/api/v1/admin/instructors/" + instructor.getId() + "/" + action,
                 "{\"reason\":\"Needs \\\"proof\\\"\"}");
+    }
+
+    private void setAccountStatus(String status) throws Exception {
+        call(admin, HttpMethod.PATCH, "/api/v1/admin/users/" + instructor.getId() + "/status",
+                "{\"status\":\"" + status + "\"}").andExpect(status().isOk());
     }
 
     private void catalogSize(int expected) throws Exception {

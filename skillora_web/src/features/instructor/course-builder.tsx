@@ -142,7 +142,7 @@ export function CourseBuilderPage({ courseId }: { courseId: number }) {
             {sections.map((section) =>
               locked ? <ReadOnlySection key={section.id} section={section} /> : <SectionEditor key={section.id} section={section} onChanged={refresh} />,
             )}
-            {!locked && sectionsQuery.isSuccess ? <SectionCreator courseId={courseId} sections={sections} onChanged={refresh} /> : null}
+            {!locked && sectionsQuery.isSuccess ? <SectionCreator courseId={courseId} onChanged={refresh} /> : null}
           </div>
 
           <aside className="grid gap-6 max-xl:row-start-1 xl:sticky xl:top-8">

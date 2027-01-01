@@ -38,11 +38,12 @@ Do not use `down -v` as a normal stop command: it deletes the database/Redis vol
 - [Latest implementation: P03 quiz sessions and P04.1 completion policy](docs/IMPLEMENTATION_P03_P04.md)
 - [P02 email verification and instructor review](docs/IMPLEMENTATION_P02.md)
 - [P08 refunds and payments that arrive late](docs/IMPLEMENTATION_P08.md)
+- [P10 instructor revenue ledger and monthly payouts](docs/IMPLEMENTATION_P10.md)
 - [Docker packaging, runtime evidence and offline bundle](docs/DOCKER_PACKAGE.md)
-- [Business capabilities and remaining gaps](docs/PROJECT_REPORT.md)
+- [Current status and what is left](docs/IMPLEMENTATION_STATUS.md)
 - [Completion and rollout plan](docs/COMPLETION_PLAN.md)
 - [Production/TLS runbook](docs/DEPLOYMENT.md)
-- [Previous implementation history](docs/IMPLEMENTATION_STATUS.md)
+- [Project report of October 2026 (history)](docs/PROJECT_REPORT.md)
 
 Backend checks: Java 17 `skillora_platform/mvnw verify`. Docker-backed tests require a working engine. Frontend checks: `npm run lint`, `npm run typecheck`, `npm run test:proxy`, `npm run build`, mocked and live Playwright suites.
 

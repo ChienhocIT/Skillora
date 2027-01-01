@@ -2,7 +2,7 @@
 
 Mốc mã nguồn: `main@c2a4b5b`. Các mục 1–5 mô tả code tại mốc này, trước khi sửa.
 
-> **Cập nhật 01/01/2027: đã sửa lỗi 1–5 và 7–10**, mỗi lỗi có test đi kèm. Xem [mục 8](#8-đã-sửa-ngày-01012027). Lỗi 6 và 11–19 vẫn còn.
+> **Cập nhật 01/01/2027: đã sửa cả 19 lỗi.** Lỗi 1–17 có test đi kèm. Xem [mục 8](#8-đã-sửa-ngày-01012027). Trạng thái dự án: [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
 
 ## 1. Kết luận
 
@@ -291,15 +291,35 @@ Nên thử ý 1 và 2 trước vì gần như không cần code. Không xây ph�
 | 3 Lưu trữ khóa | Ngừng bán, học viên đã ghi danh vẫn học. Admin duyệt lại thì bán tiếp. Giảng viên không xóa được khóa đã có học viên | `EnrollmentIntegrationTest` |
 | 4 Hạn mức đăng nhập | Tính theo IP từng khách. Bộ đếm cũ được dọn | `proxy.test.mjs`, `RateLimitFilterTest` |
 | 5 Lý do từ chối | JSON do `ObjectMapper` tạo, nhận được ngoặc kép và xuống dòng | `AssignmentIntegrationTest` (chạy lại trên MySQL qua `CompletionPolicyMySqlTest`), `CourseVersionIntegrationTest` |
+| 6 Mất callback | Cứ 30 phút hỏi lại VNPay/MoMo về giao dịch chưa có kết quả, tối đa 7 ngày. Có tiền thì mở khóa học, hoặc ghi nợ hoàn tiền nếu đơn đã hủy. Đơn chỉ tự hủy khi cổng xác nhận chưa trả. Trang quay về của MoMo cũng ghi nhận tiền | `CommerceIntegrationTest`, `EnvironmentValidatorTest` |
 | 7 Khóa thiếu nội dung | Không gửi duyệt được khi không có bài, quiz thiếu đề hoặc bài tập thiếu đề | `CourseIntegrationTest`, `QuizSubmissionIntegrationTest`, `AssignmentIntegrationTest` |
 | 8 Chứng chỉ | Người đã hoàn thành học tiếp được bài thêm sau và lấy lại đúng mã cũ | `EnrollmentIntegrationTest` |
 | 9 Proxy | Đường dẫn chứa `..` hoặc dấu gạch chéo mã hóa bị chặn (404). `/actuator` trừ health chỉ dành cho ADMIN | `proxy.test.mjs`, `FoundationIntegrationTest` |
 | 10 Gói web | Next.js 16.5.3. Gói production từ 38 cảnh báo còn 4, đều mức thấp. CI chặn cảnh báo từ mức cao | Bước `npm audit` trong CI |
+| 11 Thời gian chờ | 5 giây kết nối, 30 giây đọc; Gemini 60 giây. MoMo và Bunny được gọi ngoài giao dịch database. Chọn 30 giây thay vì 15 vì MoMo yêu cầu chờ ít nhất 30 giây | `ProviderTimeoutTest`, `CommerceIntegrationTest`, `CourseIntegrationTest` |
+| 12 Số câu SQL | Không tăng theo số bài nữa | `EnrollmentIntegrationTest` |
+| 13 Thứ tự bài | Server tự chọn số kế tiếp, tính cả bài đã xóa. Giao diện thôi gửi số | `CourseIntegrationTest`, `smoke.spec.ts` |
+| 14 Link mật khẩu | Dùng một link thì các link còn lại hết hiệu lực | `AuthIntegrationTest` |
+| 15 Sắp xếp | Chỉ nhận `createdAt`, `totalEnrollments`, `avgRating`, `price`. Tên khác trả 400 | `CourseIntegrationTest` |
+| 16 Giảng viên bị khóa | Khóa học biến khỏi danh mục và không mua được. Mở lại tài khoản thì bán tiếp | `InstructorReviewIntegrationTest` |
+| 17 Hạn mức AI | 50 câu mỗi người trong 24 giờ, đổi bằng `AI_QUESTIONS_PER_USER_PER_DAY` | `ChatbotIntegrationTest` |
+| 18 Code thừa | Đã xóa `CourseStats*`, `accordion.tsx`, `switch.tsx`, `@tanstack/react-table`. Hàm ký thử chuyển sang thư mục test | |
+| 19 Tài liệu | `IMPLEMENTATION_STATUS.md` là file trạng thái duy nhất | |
+
+**Lỗi tìm thêm khi làm lại giao diện, cũng đã sửa ở backend**
+
+| Lỗi | Hành vi mới | Test |
+|---|---|---|
+| Link không được kiểm tra | API chỉ nhận link bắt đầu bằng `http://` hoặc `https://`, ở cả 12 trường link | `HttpUrlTest` |
+| Không bỏ được giới hạn tổng của coupon | Gửi `maxUses: 0` là bỏ giới hạn; không gửi là giữ nguyên | `AdminIntegrationTest`, `smoke.spec.ts` |
+| Chỉ đọc 100 khóa đầu | Hỏi thẳng một ghi danh theo khóa hoặc theo mã. Số đếm ở trang giảng viên do server tính | `EnrollmentIntegrationTest`, `CourseIntegrationTest`, `smoke.spec.ts` |
 
 **Chính sách hoàn tiền đã chốt (01/01/2027):** khóa lưu trữ vẫn học được nên theo thời hạn và giới hạn tiến độ thông thường. Chỉ khóa bị xóa mới được hoàn tiền vô điều kiện. Test: `RefundIntegrationTest`.
 
 **Còn lại sau đợt này**
 
+- Đối soát chưa thử với VNPay/MoMo thật. Phần VNPay theo [tài liệu chính thức](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr&refund.html). Trang [tài liệu tra cứu của MoMo](https://developers.momo.vn/v3/docs/payment/api/payment-api/query/) không mở được từ máy này, nên cần đối chiếu lại khi có tài khoản sandbox.
+- Giao dịch cổng không trả lời dứt khoát sau 7 ngày thì đơn tự hủy. Trước đó log có cảnh báo để xử lý tay.
 - Khóa cũ đã có giá VND lẻ cần sửa giá bằng tay.
 - Chưa có nút lưu trữ, xóa và bán lại trên giao diện. Các thao tác này mới có ở API.
 - Quyền sửa bài học của khóa **đang bán** vẫn chờ P05.

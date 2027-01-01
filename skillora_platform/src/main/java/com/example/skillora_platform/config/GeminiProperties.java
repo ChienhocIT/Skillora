@@ -1,6 +1,9 @@
 package com.example.skillora_platform.config;
 
+import java.time.Duration;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(prefix = "skillora.ai.gemini")
 public record GeminiProperties(
@@ -8,7 +11,11 @@ public record GeminiProperties(
         String model,
         String baseUrl,
         Double temperature,
-        Integer maxOutputTokens
+        Integer maxOutputTokens,
+        /** Writing a long answer takes longer than the calls to other providers. */
+        @DefaultValue("60s") Duration timeout,
+        /** Questions one user may ask in any 24 hours. Every question costs money. */
+        @DefaultValue("50") int questionsPerUserPerDay
 ) {
 
     private static final String DEFAULT_MODEL = "gemini-2.5-flash";

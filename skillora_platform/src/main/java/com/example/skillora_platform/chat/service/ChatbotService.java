@@ -26,6 +26,7 @@ import com.example.skillora_platform.chat.repository.ChatConversationRepository;
 import com.example.skillora_platform.chat.repository.ChatMessageRepository;
 import com.example.skillora_platform.common.Constants;
 import com.example.skillora_platform.common.PageResponse;
+import com.example.skillora_platform.config.GeminiProperties;
 import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseStatus;
 import com.example.skillora_platform.course.entity.Lesson;
@@ -55,6 +56,7 @@ public class ChatbotService {
     private final LearningAccessService learningAccessService;
     private final GeminiClient geminiClient;
     private final PlatformTransactionManager transactionManager;
+    private final GeminiProperties geminiProperties;
 
     public ChatResponse ask(ChatAskRequest request, String actorEmail) {
         ChatRequestContext context = readOnlyTransaction(() -> buildChatRequestContext(request, actorEmail));
@@ -90,6 +92,7 @@ public class ChatbotService {
 
     private ChatRequestContext buildChatRequestContext(ChatAskRequest request, String actorEmail) {
         User actor = permissionService.requireActor(actorEmail);
+        requireQuotaLeft(actor);
         String prompt = request.getMessage().trim();
         ChatConversation conversation = resolveConversation(request, actor);
         Course course = resolveCourse(request, conversation, actor);
@@ -104,6 +107,21 @@ public class ChatbotService {
                 buildSystemInstruction(course, actor),
                 buildGeminiMessages(conversation.getId(), prompt)
         );
+    }
+
+    /**
+     * Counts answered questions, so a user sending several at once can pass the limit by those still in flight.
+     * The per-minute rate limit keeps that small.
+     */
+    private void requireQuotaLeft(User actor) {
+        int limit = geminiProperties.questionsPerUserPerDay();
+        long asked = messageRepository.countByConversationUserIdAndRoleAndCreatedAtAfter(
+                actor.getId(), ChatRole.USER, LocalDateTime.now().minusDays(1));
+        if (asked >= limit) {
+            throw new BusinessException("You have asked " + limit
+                    + " questions in the last 24 hours, which is the limit. Please try again later",
+                    HttpStatus.TOO_MANY_REQUESTS);
+        }
     }
 
     private ChatResponse persistChatResponse(ChatRequestContext context, GeminiReply reply) {

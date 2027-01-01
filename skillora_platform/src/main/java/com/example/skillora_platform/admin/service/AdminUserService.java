@@ -3,6 +3,7 @@ package com.example.skillora_platform.admin.service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -58,7 +59,9 @@ public class AdminUserService {
         return toResponse(user);
     }
 
+    /** Clears the cached catalog, which leaves out the courses of an owner who is not active. */
     @Transactional
+    @CacheEvict(cacheNames = Constants.CACHE_COURSES_PUBLISHED, allEntries = true)
     public AdminUserResponse updateStatus(Long id, AdminUserStatusRequest request,
                                            String adminEmail, String ipAddress) {
         User user = userRepository.findById(id)

@@ -83,7 +83,14 @@ export function emptyPage<T>(): PageResponse<T> {
 /* ------------------------------------------------------------------ */
 
 import type {
+  AdminPayout,
   Certificate,
+  Earnings,
+  Payout,
+  PayoutAccount,
+  PayoutReport,
+  PayoutStatus,
+  RevenueEntry,
   AuthResponse,
   User,
   Profile,
@@ -175,6 +182,10 @@ export const learnerApi = {
   dashboard: () => apiFetch<LearningDashboard>("/learning/dashboard"),
   enrollments: (query?: Record<string, unknown>) =>
     apiFetch<PageResponse<Enrollment>>("/enrollments/me", { query: query as ApiOptions["query"] }),
+  enrollment: (enrollmentId: number) => apiFetch<Enrollment>(`/enrollments/${enrollmentId}`),
+  /** Null when this learner does not own the course. */
+  courseEnrollment: async (courseId: number) =>
+    (await apiFetch<Enrollment | undefined>(`/enrollments/me/courses/${courseId}`)) ?? null,
   enrollmentProgress: (enrollmentId: number) =>
     apiFetch<LessonProgress[]>(`/enrollments/${enrollmentId}/progress`),
   markLessonProgress: (enrollmentId: number, lessonId: number, body: Record<string, unknown>) =>
@@ -279,8 +290,17 @@ export const instructorApi = {
   myApplication: () => apiFetch<InstructorApplication>("/instructors/me/application"),
   updateApplication: (body: { title: string; expertise: string }) =>
     apiFetch<InstructorApplication>("/instructors/me/application", { method: "PUT", body }),
+  /* Earnings */
+  earnings: () => apiFetch<Earnings>("/instructors/me/earnings"),
+  earningsEntries: (page: number) =>
+    apiFetch<PageResponse<RevenueEntry>>("/instructors/me/earnings/entries", { query: { page, size: 20 } }),
+  payouts: (page: number) => apiFetch<PageResponse<Payout>>("/instructors/me/payouts", { query: { page, size: 20 } }),
+  savePayoutAccount: (body: { bankName: string; accountNumber: string; accountHolder: string }) =>
+    apiFetch<PayoutAccount>("/instructors/me/payout-account", { method: "PUT", body }),
   myCourses: (query?: Record<string, unknown>) =>
     apiFetch<PageResponse<CourseSummary>>("/courses/me", { query: query as ApiOptions["query"] }),
+  /** Courses per status. A status without courses is missing. */
+  myCourseCounts: () => apiFetch<Record<string, number>>("/courses/me/counts"),
   createCourse: (body: Record<string, unknown>) =>
     apiFetch<Course>("/courses", { method: "POST", body }),
   updateCourse: (courseId: number, body: Record<string, unknown>) =>
@@ -384,6 +404,18 @@ export const adminApi = {
     apiFetch<AdminRefund>(`/admin/refunds/${refundId}/reject`, { method: "PATCH", body: { reason } }),
   completeRefund: (refundId: number, reference: string) =>
     apiFetch<AdminRefund>(`/admin/refunds/${refundId}/complete`, { method: "PATCH", body: { reference } }),
+  /* Payouts */
+  payouts: (status: PayoutStatus, page: number) =>
+    apiFetch<PageResponse<AdminPayout>>("/admin/payouts", { query: { status, page, size: 20 } }),
+  payoutReport: () => apiFetch<PayoutReport[]>("/admin/payouts/report"),
+  payoutEntries: (payoutId: number, page: number) =>
+    apiFetch<PageResponse<RevenueEntry>>(`/admin/payouts/${payoutId}/entries`, { query: { page, size: 20 } }),
+  approvePayout: (payoutId: number) =>
+    apiFetch<AdminPayout>(`/admin/payouts/${payoutId}/approve`, { method: "PATCH" }),
+  returnPayout: (payoutId: number, reason: string) =>
+    apiFetch<AdminPayout>(`/admin/payouts/${payoutId}/return`, { method: "PATCH", body: { reason } }),
+  completePayout: (payoutId: number, reference: string) =>
+    apiFetch<AdminPayout>(`/admin/payouts/${payoutId}/complete`, { method: "PATCH", body: { reference } }),
   /* Courses */
   courses: (query?: Record<string, unknown>) =>
     apiFetch<PageResponse<AdminCourse>>("/admin/courses", { query: query as ApiOptions["query"] }),

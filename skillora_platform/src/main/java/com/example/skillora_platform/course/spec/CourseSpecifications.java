@@ -16,6 +16,7 @@ import com.example.skillora_platform.user.entity.InstructorProfile;
 import com.example.skillora_platform.user.entity.InstructorReviewStatus;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.entity.UserStatus;
 
 public final class CourseSpecifications {
 
@@ -36,7 +37,10 @@ public final class CourseSpecifications {
             admin.select(owner.get("id")).where(
                     criteriaBuilder.equal(owner, root.get("instructor")),
                     criteriaBuilder.equal(owner.join("roles").get("name"), RoleName.ADMIN));
-            return criteriaBuilder.or(criteriaBuilder.exists(approved), criteriaBuilder.exists(admin));
+            return criteriaBuilder.and(
+                    criteriaBuilder.equal(root.get("instructor").get("status"), UserStatus.ACTIVE),
+                    criteriaBuilder.isNull(root.get("instructor").get("deletedAt")),
+                    criteriaBuilder.or(criteriaBuilder.exists(approved), criteriaBuilder.exists(admin)));
         };
     }
 

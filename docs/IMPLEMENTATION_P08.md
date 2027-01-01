@@ -58,4 +58,4 @@ Cấu hình tùy chọn: `REFUND_WINDOW` (mặc định `P7D`), `REFUND_MAX_PROG
 - Gọi API hoàn tiền của VNPay/MoMo và đối soát tự động, sau khi có tài khoản merchant. MoMo chỉ hoàn từ 1.000đ, hoặc 10.000đ với thẻ ATM nội địa.
 - Khi gỡ một khóa có nhiều học viên, admin phải tạo hoàn tiền từng đơn, hoặc học viên tự gửi yêu cầu.
 - Trang điều khoản chưa nêu chính sách hoàn tiền; cần pháp lý soát trước.
-- Điều chỉnh số dư giảng viên khi hoàn thuộc P10.
+- Số dư giảng viên được trừ ngay khi duyệt hoàn, xem [P10](IMPLEMENTATION_P10.md).

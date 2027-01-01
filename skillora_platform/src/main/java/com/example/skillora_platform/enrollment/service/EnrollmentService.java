@@ -1,6 +1,7 @@
 package com.example.skillora_platform.enrollment.service;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -104,6 +105,14 @@ public class EnrollmentService {
 
         Page<EnrollmentResponse> responsePage = enrollmentPage.map(this::toResponse);
         return PageResponse.from(responsePage);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<EnrollmentResponse> myEnrollmentInCourse(Long courseId, String actorEmail) {
+        User actor = permissionService.requireActor(actorEmail);
+        return enrollmentRepository.findByUserIdAndCourseId(actor.getId(), courseId)
+                .filter(enrollment -> enrollment.getStatus() != EnrollmentStatus.REFUNDED)
+                .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)

@@ -7,6 +7,7 @@ import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.user.entity.InstructorReviewStatus;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
+import com.example.skillora_platform.user.entity.UserStatus;
 import com.example.skillora_platform.user.repository.InstructorProfileRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -20,12 +21,18 @@ public class InstructorAccessService {
 
     /** New enrollments and purchases. Learners who already enrolled are not affected. */
     public boolean canSell(User owner) {
+        if (owner.getStatus() != UserStatus.ACTIVE || owner.getDeletedAt() != null) {
+            return false;
+        }
         return isAdmin(owner)
                 || instructorProfileRepository.existsByUserIdAndReviewStatus(
                         owner.getId(), InstructorReviewStatus.APPROVED);
     }
 
     public void requireCanPublish(User owner) {
+        if (owner.getStatus() != UserStatus.ACTIVE) {
+            throw new BusinessException("The instructor's account is not active", HttpStatus.FORBIDDEN);
+        }
         if (isAdmin(owner)) {
             return;
         }

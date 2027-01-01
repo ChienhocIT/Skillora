@@ -31,12 +31,14 @@ export function InstructorHomePage() {
   const [status, setStatus] = React.useState<string>("ALL");
   const [page, setPage] = React.useState(0);
   const courses = useQuery({
-    queryKey: queryKeys.instructorCourses({ page }),
-    queryFn: () => instructorApi.myCourses({ page, size: 100 }),
+    queryKey: queryKeys.instructorCourses({ status, page }),
+    queryFn: () => instructorApi.myCourses({ status: status === "ALL" ? undefined : status, page, size: 24 }),
   });
+  const counts = useQuery({ queryKey: queryKeys.instructorCourseCounts, queryFn: instructorApi.myCourseCounts });
+  const total = Object.values(counts.data ?? {}).reduce((sum, value) => sum + value, 0);
+  const count = (value: string) => (value === "ALL" ? total : (counts.data?.[value] ?? 0));
   const list = courses.data?.content ?? [];
-  const count = (value: string) => (value === "ALL" ? list.length : list.filter((course) => course.status === value).length);
-  const shown = status === "ALL" ? list : list.filter((course) => course.status === status);
+  const failed = counts.isError ? counts : courses.isError ? courses : null;
 
   return (
     <AppShell>
@@ -53,9 +55,9 @@ export function InstructorHomePage() {
       />
       <InstructorStatusNotice />
 
-      {courses.isLoading ? <PageSkeleton rows={4} /> : null}
-      {courses.isError ? <ErrorState message={courses.error.message} onRetry={() => courses.refetch()} /> : null}
-      {courses.isSuccess && !list.length ? (
+      {counts.isLoading ? <PageSkeleton rows={4} /> : null}
+      {failed ? <ErrorState message={failed.error?.message} onRetry={() => failed.refetch()} /> : null}
+      {counts.isSuccess && !total ? (
         <EmptyState
           who="pencil"
           mood="happy"
@@ -69,14 +71,21 @@ export function InstructorHomePage() {
         />
       ) : null}
 
-      {list.length ? (
+      {total ? (
         <>
           <div className="grid grid-cols-3 gap-3 sm:gap-5">
-            <MetricCard title="Courses" value={courses.data!.totalElements} badge="pencil" />
+            <MetricCard title="Courses" value={total} badge="pencil" />
             <MetricCard title="Published" value={count("PUBLISHED")} badge="sun" />
             <MetricCard title="In review" value={count("REVIEWING")} badge="mail" />
           </div>
-          <Tabs value={status} onValueChange={setStatus} className="gap-6">
+          <Tabs
+            value={status}
+            onValueChange={(value) => {
+              setStatus(value);
+              setPage(0);
+            }}
+            className="gap-6"
+          >
             <TabsList>
               {filters.map(([value, label]) => (
                 <TabsTrigger key={value} value={value}>
@@ -85,9 +94,10 @@ export function InstructorHomePage() {
               ))}
             </TabsList>
             <TabsContent value={status}>
-              {!shown.length ? <p className="py-6 text-muted-foreground">No courses here right now.</p> : null}
+              {courses.isLoading ? <PageSkeleton rows={2} /> : null}
+              {courses.isSuccess && !list.length ? <p className="py-6 text-muted-foreground">No courses here right now.</p> : null}
               <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-                {shown.map((course) => (
+                {list.map((course) => (
                   <article key={course.id} className="course-card sticker relative flex flex-col">
                     <div className="relative aspect-2/1 overflow-hidden rounded-t-[19px] border-b-2 border-stroke">
                       <CourseThumbnail src={course.thumbnailUrl} title={course.title} sizes="(min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw" className="course-card-image" />
@@ -112,7 +122,7 @@ export function InstructorHomePage() {
               </div>
             </TabsContent>
           </Tabs>
-          <Pager page={courses.data!} onPageChange={setPage} />
+          {courses.data ? <Pager page={courses.data} onPageChange={setPage} /> : null}
         </>
       ) : null}
     </AppShell>

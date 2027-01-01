@@ -32,6 +32,7 @@ public class AdminCouponCreateRequest {
     @DecimalMin(value = "0.01", message = "Discount value must be greater than 0")
     private BigDecimal discountValue;
 
+    @Min(value = 1, message = "Max uses must be at least 1")
     private Integer maxUses;
 
     @Min(value = 1, message = "Max uses per user must be at least 1")

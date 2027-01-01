@@ -1,5 +1,7 @@
 package com.example.skillora_platform.user.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -19,6 +21,8 @@ public interface InstructorProfileRepository extends JpaRepository<InstructorPro
     Optional<InstructorProfile> findByUser(User user);
 
     Optional<InstructorProfile> findByUserId(Long userId);
+
+    List<InstructorProfile> findByUserIdIn(Collection<Long> userIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<InstructorProfile> findWithLockByUserId(Long userId);

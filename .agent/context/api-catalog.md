@@ -39,7 +39,8 @@
 | Complete | PUT | `/api/v1/categories/{id}` | JWT | ADMIN | Update category |
 | Complete | DELETE | `/api/v1/categories/{id}` | JWT | ADMIN | Deactivate category |
 | Complete | GET | `/api/v1/courses` | Public | - | List/search published courses; cached |
-| Complete | GET | `/api/v1/courses/me` | JWT | INST/ADMIN | List authored courses |
+| Complete | GET | `/api/v1/courses/me` | JWT | INST/ADMIN | List authored courses, optional `status` |
+| Complete | GET | `/api/v1/courses/me/counts` | JWT | INST/ADMIN | Authored courses per status |
 | Complete | GET | `/api/v1/courses/{idOrSlug}` | Public/JWT | Public/Owner/Admin | Get course detail |
 | Complete | POST | `/api/v1/courses` | JWT | INST/ADMIN | Create course |
 | Complete | PUT | `/api/v1/courses/{id}` | JWT | Owner/ADMIN | Update course |
@@ -65,6 +66,8 @@
 |--------|--------|------|------|------|-------------|
 | Complete | POST | `/api/v1/courses/{id}/enroll` | JWT | STUDENT | Enroll in free course |
 | Complete | GET | `/api/v1/enrollments/me` | JWT | Any | My enrollments |
+| Complete | GET | `/api/v1/enrollments/me/courses/{courseId}` | JWT | Any | My enrollment in one course, no data when not owned |
+| Complete | GET | `/api/v1/enrollments/{id}` | JWT | Owner | One enrollment |
 | Complete | GET | `/api/v1/enrollments/{id}/progress` | JWT | Owner | Lesson progress list |
 | Complete | PATCH | `/api/v1/enrollments/{id}/lessons/{lid}/progress` | JWT | Owner | Update lesson progress |
 | Complete | GET | `/api/v1/enrollments/{id}/certificate` | JWT | Owner | Check current completion/assessment eligibility and revocation before certificate |
@@ -157,7 +160,22 @@
 | Complete | POST | `/api/v1/admin/coupons` | JWT | ADMIN | Create coupon |
 | Complete | PUT | `/api/v1/admin/coupons/{id}` | JWT | ADMIN | Update coupon |
 | Complete | DELETE | `/api/v1/admin/coupons/{id}` | JWT | ADMIN | Deactivate coupon |
+| Complete | GET | `/api/v1/admin/payouts?status=` | JWT | ADMIN | Closed months of instructors by status |
+| Complete | GET | `/api/v1/admin/payouts/{id}/entries` | JWT | ADMIN | Ledger lines of a payout |
+| Complete | GET | `/api/v1/admin/payouts/report` | JWT | ADMIN | Orders, ledger and payouts compared per currency |
+| Complete | PATCH | `/api/v1/admin/payouts/{id}/approve` | JWT | ADMIN | Approve and fix the payee account |
+| Complete | PATCH | `/api/v1/admin/payouts/{id}/return` | JWT | ADMIN | Back to review after a failed transfer |
+| Complete | PATCH | `/api/v1/admin/payouts/{id}/complete` | JWT | ADMIN | Record the transfer reference |
 | Complete | GET | `/api/v1/admin/audit-logs` | JWT | ADMIN | Audit logs with filters; actor fields mapped transactionally |
+
+## Instructor Earnings
+
+| Status | Method | Path | Auth | Role | Description |
+|--------|--------|------|------|------|-------------|
+| Complete | GET | `/api/v1/instructors/me/earnings` | JWT | INSTRUCTOR | Balances per currency, rates, masked payout account |
+| Complete | GET | `/api/v1/instructors/me/earnings/entries` | JWT | INSTRUCTOR | Own ledger lines, without buyer details |
+| Complete | GET | `/api/v1/instructors/me/payouts` | JWT | INSTRUCTOR | Own payouts |
+| Complete | PUT | `/api/v1/instructors/me/payout-account` | JWT | INSTRUCTOR | Save the payout account |
 
 ## Deferred API Work
 

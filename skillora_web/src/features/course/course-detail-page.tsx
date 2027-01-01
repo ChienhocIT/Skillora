@@ -56,17 +56,16 @@ export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
     retry: false,
   });
 
-  const enrollmentsQuery = useQuery({
-    queryKey: queryKeys.enrollments("me", { page: 0, size: 100 }),
-    queryFn: () => learnerApi.enrollments({ page: 0, size: 100 }),
-    enabled: Boolean(user),
+  const enrollmentQuery = useQuery({
+    queryKey: queryKeys.courseEnrollment(courseId),
+    queryFn: () => learnerApi.courseEnrollment(courseId!),
+    enabled: Boolean(user && courseId),
     retry: false,
   });
 
   const wishlist = useWishlist();
-  const myEnrollment = enrollmentsQuery.data?.content.find(
-    (e) => e.courseId === courseId && (e.status === "ACTIVE" || e.status === "COMPLETED"),
-  );
+  const enrollment = enrollmentQuery.data;
+  const myEnrollment = enrollment?.status === "ACTIVE" || enrollment?.status === "COMPLETED" ? enrollment : undefined;
 
   // The list below shows one page. Look for this learner's own review separately, among the newest 100.
   const ownReviewQuery = useQuery({

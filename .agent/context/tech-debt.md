@@ -1,5 +1,7 @@
 # Context: Tech Debt
 
+> Release status lives only in [IMPLEMENTATION_STATUS.md](../../docs/IMPLEMENTATION_STATUS.md). This file lists technical debt; its dated results are history.
+
 > Refreshed 2026-10-28 on `bugfix/release-readiness-20261028`, baseline `825469b`. Historical verification below remains dated evidence.
 > Current [implementation status](../../docs/IMPLEMENTATION_STATUS.md), [review](../../docs/reviews/2026-10-28-codebase-review.md) and [update plan](../../docs/UPDATE_PLAN.md) supersede the June readiness snapshot.
 
@@ -49,7 +51,7 @@ Latest Java 17 verify: 148 passed, 0 failed/errors, 0 skipped; JAR packaged and 
 | TD-024 | Assignment/grading APIs | assignment | Done 2026-05-29 |
 | TD-026 | Assignment graded/returned notifications | assignment/notification | Done 2026-06-01 |
 | TD-027 | Review/rating APIs | review | Done 2026-05-29 |
-| TD-028 | `CourseStatsService.refreshStats()` for admin stats | review/admin | Done 2026-06-01 |
+| TD-028 | `CourseStatsService.refreshStats()` for admin stats | review/admin | Removed 2027-01-01, nothing called it |
 | TD-030 | Review create/delete notifications | review/notification | Done 2026-06-01 |
 | TD-031 | Commerce core APIs | commerce | Done 2026-05-30 |
 | TD-032 | VNPay/MoMo payment create, return, IPN, signatures, idempotency | commerce | Done 2026-06-05; sandbox validation still tracked below |
@@ -68,17 +70,17 @@ Latest Java 17 verify: 148 passed, 0 failed/errors, 0 skipped; JAR packaged and 
 | ID | Item | Module | Effort |
 |----|------|--------|--------|
 | TD-010 | Limited unit tests; coverage is integration-heavy | all | ongoing |
-| TD-012 | No circuit breaker/retry policy for external APIs | common | 3 hours |
+| TD-012 | No circuit breaker/retry policy for external APIs; timeouts are set (2027-01-01) | common | 3 hours |
 | TD-013 | No MapStruct; DTO mapping is manual | all | 4 hours |
 | TD-023 | Quiz deadline, start/resume, attempt quota/idempotency and TEXT UI | quiz | Implemented locally P03; MySQL and browser gates in IMPLEMENTATION_P03_P04.md |
 | TD-025 | Assignment submissions store file URLs only; no managed upload/scanning | assignment | 2 hours |
 | TD-029 | Review list like counts use per-review queries; optimize at scale | review | 2 hours |
-| TD-033 | Pending order expiration scheduled cleanup not implemented | commerce | 1 hour |
+| TD-033 | Pending orders expire, after the gateway confirms nobody paid (`OrderExpiryJob`, `PaymentReconciliationJob`) | commerce | Done 2027-01-01 |
 | TD-035 | Notification SSE fanout is in-memory and single-instance only | notification | 3 hours |
 | TD-036 | Gemini chat does not stream partial responses | chat | 2 hours |
-| TD-037 | Gemini lacks circuit breaker, retry, and usage quota dashboard | chat/common | 4 hours |
+| TD-037 | Gemini lacks circuit breaker, retry, and usage dashboard; the daily limit per user is done (2027-01-01) | chat/common | 4 hours |
 | TD-039 | Chat content storage/rendering needs explicit sanitization policy for rich text | chat/security | 2 hours |
-| TD-042 | Event-driven `course_stats` sync instead of on-demand admin refresh | admin | 3 hours |
+| TD-042 | Table `course_stats` has no writer; drop it, or fill it when a report needs it | admin | 1 hour |
 | TD-043 | Per-user coupon usage limits (done: `coupons.max_uses_per_user`, reserved at checkout) | commerce/admin | Done 2026-12-31 |
 | TD-050 | Validate Flyway migration + `ddl-auto=validate` against clean MySQL | database | Completed locally 2026-10-28; keep as CI gate |
 | TD-051 | VNPay/MoMo sandbox end-to-end validation with real credentials/callbacks | commerce | 2-4 hours |

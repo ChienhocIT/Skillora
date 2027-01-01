@@ -36,6 +36,16 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
             @Param("courseId") Long courseId,
             @Param("statuses") Collection<RefundStatus> statuses);
 
+    @Query("""
+            SELECT new com.example.skillora_platform.commerce.repository.OrderItemRepository$CurrencyTotal(
+                r.currency, SUM(r.amount))
+            FROM Refund r
+            WHERE r.orderItem IS NOT NULL AND r.status IN :statuses
+            GROUP BY r.currency
+            """)
+    List<OrderItemRepository.CurrencyTotal> sumItemRefundsByCurrency(
+            @Param("statuses") Collection<RefundStatus> statuses);
+
     /** Surplus captures were never revenue, so only refunds of order items count. */
     @Query("""
             SELECT COALESCE(SUM(r.amount), 0) FROM Refund r

@@ -13,6 +13,21 @@ export function formatMoney(value?: number | string | null, currency = "VND") {
   }).format(amount);
 }
 
+/** For balances, where zero and debts are real amounts and not a free course. */
+export function formatBalance(value: number, currency: string) {
+  return new Intl.NumberFormat("vi-VN", { style: "currency", currency }).format(value);
+}
+
+/** "2026-12-01" -> "December 2026". A plain date has no time zone, so it is read and shown in the same one. */
+export function formatMonth(date: string) {
+  return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(date));
+}
+
+/** "2027-01-01" -> "1 January 2027" */
+export function formatDay(date: string) {
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+}
+
 export function formatDuration(totalSeconds?: number | null) {
   const seconds = Number(totalSeconds ?? 0);
   if (!seconds) {

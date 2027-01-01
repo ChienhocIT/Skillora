@@ -12,6 +12,17 @@ spring:
     time-zone: Asia/Ho_Chi_Minh
     serialization:
       write-dates-as-timestamps: false
+  http:
+    client:
+      # Applies to every provider call. Without limits one stalled provider would use up all request threads.
+      # MoMo asks for at least 30 seconds.
+      connect-timeout: 5s
+      read-timeout: ${PROVIDER_READ_TIMEOUT:30s}
+  task:
+    scheduling:
+      pool:
+        # A slow gateway in the reconciliation job must not delay the order expiry job.
+        size: 2
   cache:
     type: ${CACHE_TYPE:simple}
   data:
@@ -133,10 +144,18 @@ skillora:
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
       temperature: ${GEMINI_TEMPERATURE:0.4}
       max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:1024}
+      timeout: ${GEMINI_TIMEOUT:60s}
+      questions-per-user-per-day: ${AI_QUESTIONS_PER_USER_PER_DAY:50}
   payment:
     enabled: ${PAYMENT_ENABLED:true}
     public-base-url: ${PUBLIC_API_BASE_URL:http://localhost:8080}
     result-url: ${PAYMENT_RESULT_URL:${FRONTEND_URL:http://localhost:3000}/payment/result}
+    reconcile:
+      # Waiting payments are looked up at the gateway, in case its callback never arrived.
+      interval: ${PAYMENT_RECONCILE_INTERVAL:PT5M}
+      check-after: ${PAYMENT_RECONCILE_CHECK_AFTER:PT30M}
+      # Until then an order stays open while the gateway cannot say whether money was taken.
+      give-up-after: ${PAYMENT_RECONCILE_GIVE_UP_AFTER:P7D}
     ipn:
       whitelist-enabled: ${PAYMENT_IPN_WHITELIST_ENABLED:false}
       vnpay-allowed-ips: ${VNPAY_IPN_ALLOWED_IPS:}
@@ -145,6 +164,8 @@ skillora:
       tmn-code: ${VNPAY_TMN_CODE:}
       hash-secret: ${VNPAY_HASH_SECRET:}
       payment-url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      # Answers what became of a payment. Must belong to the same environment as payment-url.
+      api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
       locale: ${VNPAY_LOCALE:vn}
       order-type: ${VNPAY_ORDER_TYPE:other}
     momo:
@@ -163,6 +184,15 @@ skillora:
     # Limits for change-of-mind refunds, counted from the payment and from the lessons opened.
     window: ${REFUND_WINDOW:P7D}
     max-progress-percent: ${REFUND_MAX_PROGRESS_PERCENT:20}
+  payout:
+    # Provisional shares until the owner decides. A sale keeps the rates it was made with.
+    platform-fee-percent: ${PAYOUT_PLATFORM_FEE_PERCENT:30}
+    # Part of the gateway's cost charged to the instructor. At 0 the platform pays all of it.
+    gateway-fee-percent: ${PAYOUT_GATEWAY_FEE_PERCENT:0}
+    # Tax withheld from the instructor's share.
+    tax-percent: ${PAYOUT_TAX_PERCENT:0}
+    # How often to look for a finished month that is not closed yet. Each month is closed once.
+    interval: ${PAYOUT_INTERVAL:PT30M}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     window: ${RATE_LIMIT_WINDOW:PT1M}

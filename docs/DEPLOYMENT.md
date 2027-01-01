@@ -8,6 +8,22 @@ Record the checkout commit, dirty files, target host/project, current container 
 
 Create an environment file outside Git with the required database, frontend origin, SMTP and enabled-provider configuration. Do not use sample credentials on a public host. `--env-file` supplies interpolation values; only variables declared in Compose are injected into the app. `PAYMENT_ENABLED=false` permits startup without merchant credentials. For enabled payments, configure the intended sandbox/production endpoint explicitly and configure IPN source allowlists when enabled.
 
+### Payment and AI settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VNPAY_URL`, `VNPAY_API_URL` | Sandbox | Pay page and transaction lookup. Set both to the live addresses VNPay gives the merchant; startup fails when one is sandbox and the other is not. |
+| `MOMO_ENDPOINT` | Test gateway | Must end in `/create`. The lookup address is the same one ending in `/query`. |
+| `AI_QUESTIONS_PER_USER_PER_DAY` | `50` | Questions one user may ask Gemini in any 24 hours. |
+| `PAYOUT_PLATFORM_FEE_PERCENT` | `30` (provisional) | Part of each price the platform keeps. |
+| `PAYOUT_GATEWAY_FEE_PERCENT`, `PAYOUT_TAX_PERCENT` | `0` (provisional) | Gateway cost charged to the instructor, and tax withheld. |
+
+**Set the payout rates before the first real sale, and before the first start on a database that already has paid orders.** Each sale keeps the rates it was recorded with. See [P10](IMPLEMENTATION_P10.md).
+
+A job asks the gateway about every payment without an answer: the first time after 30 minutes, then every 30 minutes for 7 days. Its fixed defaults are in `application.yml` under `skillora.payment.reconcile`. An order stays open while the gateway has not decided. Watch the log for `captured ... Check it by hand` and `is still undecided`: those need a person.
+
+Calls to providers stop after 5 seconds without a connection or 30 seconds without an answer, Gemini after 60 seconds.
+
 ## Configuration validation
 
 From `skillora_platform`, with Docker CLI installed:
@@ -56,13 +72,13 @@ Example command shape adds `-f docker-compose.oauth.yml` to both config and up. 
 
 ## Verification and acceptance
 
-1. Run Java 17 `mvnw verify`; require zero failures and no skips in `FlywayMySqlSchemaValidationTest` and `PaymentConcurrencyMySqlTest`. The latter runs the commerce contract and concurrent callbacks against a clean MySQL 8.4 schema migrated through V4.
+1. Run Java 17 `mvnw verify`; require zero failures and no skips in `FlywayMySqlSchemaValidationTest`, `PaymentConcurrencyMySqlTest`, `RefundMySqlTest` and `PayoutMySqlTest`. `PaymentConcurrencyMySqlTest` runs the commerce contract and concurrent callbacks against a clean MySQL 8.4 schema migrated through V4.
 2. Frontend: `npm run lint`, `npm run typecheck`, `npm run test:proxy`, `npm run test:contract:no-mock-src`, `npm run build`.
 3. Start the built standalone server with `npm run start:standalone`, then run mock browser tests with `SKILLORA_E2E_STANDALONE=true`. This flag tells Playwright the caller owns the server. Without the flag Playwright starts its own dev server and requires a free port 3000.
 4. Verify HTTPS and readiness, actual container/image identity, proxy-to-API data and Redis. Run live UAT as documented in the frontend README. Confirm learner/instructor/admin ownership and review flows on real persisted data.
 5. With explicit authorization for real credentials: test payment sandbox callbacks/retry/reconciliation, Bunny upload/webhook/READY/playback, SMTP reset, Google login and Gemini quality. None are established by mocked tests.
 
-Successful callbacks arriving after an order was cancelled remain a conflict and do not create enrollments; route these captures to operator reconciliation/refund handling. Do not automatically change a cancelled order to paid or promise a refund without a defined business policy.
+Money captured for a cancelled order, or captured twice, does not create an enrollment. It is recorded and shows up in the admin refund queue. See [P08](IMPLEMENTATION_P08.md).
 
 The proxy coalesces refresh rotation for simultaneous and shortly delayed requests within one Next process. It is not a distributed session coordinator. Keep the current single-instance deployment scope until cross-instance rotation/fanout/rate-limit behavior has its own design and acceptance tests.
 

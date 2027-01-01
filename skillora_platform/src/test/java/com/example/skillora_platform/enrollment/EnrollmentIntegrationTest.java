@@ -3,6 +3,9 @@ package com.example.skillora_platform.enrollment;
 import java.util.HashSet;
 import java.util.Set;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import com.example.skillora_platform.course.repository.LessonResourceRepository;
 import com.example.skillora_platform.course.repository.LessonVideoRepository;
 import com.example.skillora_platform.course.repository.SectionRepository;
 import com.example.skillora_platform.course.service.BunnyStreamClient;
+import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
 import com.example.skillora_platform.enrollment.repository.CourseCertificateRepository;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.enrollment.repository.LessonProgressRepository;
@@ -74,6 +78,7 @@ class EnrollmentIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private EntityManagerFactory entityManagerFactory;
     @Autowired private JwtService jwtService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
@@ -164,6 +169,33 @@ class EnrollmentIntegrationTest {
         mockMvc.perform(post("/api/v1/courses/{id}/enroll", freeCourseId)
                         .header("Authorization", bearer(instructorToken)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldFindOneEnrollmentWithoutTheList() throws Exception {
+        Long courseId = createPublishedFreeCourse("Owned Course");
+        String byCourse = "/api/v1/enrollments/me/courses/" + courseId;
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+
+        Long enrollmentId = postJson("/api/v1/courses/%d/enroll".formatted(courseId), "", studentToken,
+                status().isCreated()).at("/data/id").asLong();
+        String byId = "/api/v1/enrollments/" + enrollmentId;
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(studentToken)))
+                .andExpect(jsonPath("$.data.id").value(enrollmentId));
+        mockMvc.perform(get(byId).header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.courseId").value(courseId));
+
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(otherStudentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+        mockMvc.perform(get(byId).header("Authorization", bearer(otherStudentToken)))
+                .andExpect(status().isForbidden());
+
+        var enrollment = enrollmentRepository.findById(enrollmentId).orElseThrow();
+        enrollment.setStatus(EnrollmentStatus.REFUNDED);
+        enrollmentRepository.save(enrollment);
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @Test
@@ -312,6 +344,40 @@ class EnrollmentIntegrationTest {
                 .andExpect(jsonPath("$.data.inProgress").value(1))
                 .andExpect(jsonPath("$.data.completed").value(0))
                 .andExpect(jsonPath("$.data.recentEnrollments", hasSize(1)));
+    }
+
+    @Test
+    void shouldNotRunMoreQueriesForLongerCourses() throws Exception {
+        Long courseId = createPublishedFreeCourse("Long Course");
+        Long sectionId = sectionRepository.findByCourseIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(courseId)
+                .get(0).getId();
+        Long enrollmentId = postJson("/api/v1/courses/%d/enroll".formatted(courseId), "", studentToken,
+                status().isCreated()).at("/data/id").asLong();
+        String sections = "/api/v1/courses/%d/sections".formatted(courseId);
+        String progress = "/api/v1/enrollments/%d/progress".formatted(enrollmentId);
+        long sectionQueries = queriesFor(sections);
+        long progressQueries = queriesFor(progress);
+
+        for (int i = 0; i < 5; i++) {
+            createLesson(sectionId, "Video " + i, "VIDEO", 60, false, adminToken);
+            Long other = createSection(courseId, "Section " + i, adminToken);
+            createLesson(other, "Quiz " + i, "QUIZ", 60, false, adminToken);
+        }
+
+        assertThat(queriesFor(sections)).isEqualTo(sectionQueries);
+        assertThat(queriesFor(progress)).isEqualTo(progressQueries);
+    }
+
+    private long queriesFor(String path) throws Exception {
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        try {
+            mockMvc.perform(get(path).header("Authorization", bearer(studentToken))).andExpect(status().isOk());
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     @Test

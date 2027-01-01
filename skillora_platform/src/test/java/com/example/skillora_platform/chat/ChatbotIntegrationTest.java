@@ -15,7 +15,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
@@ -58,12 +60,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "skillora.ai.gemini.questions-per-user-per-day=3")
 class ChatbotIntegrationTest {
 
     private static final String PASSWORD = "Password@123";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private JwtService jwtService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
@@ -234,6 +238,24 @@ class ChatbotIntegrationTest {
 
         assertThat(conversationRepository.count()).isZero();
         assertThat(messageRepository.count()).isZero();
+    }
+
+    @Test
+    void shouldStopAUserAtTheDailyQuestionLimit() throws Exception {
+        when(geminiClient.generate(anyString(), anyList()))
+                .thenReturn(new GeminiReply("Answer", "gemini-2.5-flash", 5));
+        String question = "{ \"message\": \"Another question\" }";
+        for (int i = 0; i < 3; i++) {
+            postAsk(question, studentToken, status().isCreated());
+        }
+        clearInvocations(geminiClient);
+
+        postAsk(question, studentToken, status().isTooManyRequests());
+        verifyNoInteractions(geminiClient);
+        postAsk(question, otherStudentToken, status().isCreated());
+
+        jdbcTemplate.update("UPDATE chat_messages SET created_at = ?", LocalDateTime.now().minusHours(25));
+        postAsk(question, studentToken, status().isCreated());
     }
 
     private JsonNode postAsk(String json, String accessToken, ResultMatcher expectedStatus) throws Exception {

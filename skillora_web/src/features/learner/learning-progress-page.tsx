@@ -25,11 +25,11 @@ export function LearningProgressPage({ enrollmentId }: { enrollmentId: number })
     queryKey: queryKeys.enrollmentProgress(enrollmentId),
     queryFn: () => learnerApi.enrollmentProgress(enrollmentId),
   });
-  const enrollments = useQuery({
-    queryKey: queryKeys.enrollments("me", { page: 0, size: 100 }),
-    queryFn: () => learnerApi.enrollments({ page: 0, size: 100 }),
+  const enrollmentQuery = useQuery({
+    queryKey: queryKeys.enrollment(enrollmentId),
+    queryFn: () => learnerApi.enrollment(enrollmentId),
   });
-  const enrollment = enrollments.data?.content.find((item) => item.id === enrollmentId);
+  const enrollment = enrollmentQuery.data;
   const sections = useQuery({
     queryKey: queryKeys.sections(enrollment?.courseId),
     queryFn: () => courseApi.getSections(enrollment!.courseId),
@@ -39,7 +39,7 @@ export function LearningProgressPage({ enrollmentId }: { enrollmentId: number })
 
   const lessons = progress.data ?? [];
   const done = new Set(lessons.filter((item) => item.completed).map((item) => item.lessonId));
-  // Older enrollments may fall outside the first 100: show the lessons without their sections then.
+  // The sections of a removed course cannot be read: show the lessons without them then.
   const groups: { id: number; title: string; lessons: Row[] }[] = sections.data?.length
     ? sections.data.map((section) => ({ id: section.id, title: section.title, lessons: section.lessons ?? [] }))
     : lessons.length
@@ -53,8 +53,8 @@ export function LearningProgressPage({ enrollmentId }: { enrollmentId: number })
       : [];
   const nextLesson = groups.flatMap((group) => group.lessons).find((lesson) => !done.has(lesson.id));
   const completion = lessons.length ? (done.size / lessons.length) * 100 : 0;
-  const error = progress.error ?? enrollments.error;
-  const waiting = progress.isLoading || enrollments.isLoading || sections.isLoading;
+  const error = progress.error ?? enrollmentQuery.error;
+  const waiting = progress.isLoading || enrollmentQuery.isLoading || sections.isLoading;
 
   return (
     <AppShell>
@@ -71,7 +71,7 @@ export function LearningProgressPage({ enrollmentId }: { enrollmentId: number })
           message={error.message}
           onRetry={() => {
             progress.refetch();
-            enrollments.refetch();
+            enrollmentQuery.refetch();
           }}
         />
       ) : null}

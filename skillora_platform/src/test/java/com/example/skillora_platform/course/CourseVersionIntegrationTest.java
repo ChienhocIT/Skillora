@@ -19,6 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.skillora_platform.payout.repository.RevenueEntryRepository;
 import com.example.skillora_platform.support.AuditJson;
 import com.example.skillora_platform.admin.repository.AuditLogRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentRepository;
@@ -100,6 +101,7 @@ class CourseVersionIntegrationTest {
     @Autowired private WishlistRepository wishlistRepository;
     @Autowired private CouponRepository couponRepository;
     @Autowired private OrderRepository orderRepository;
+    @Autowired private RevenueEntryRepository revenueEntryRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
     @Autowired private NotificationRepository notificationRepository;
@@ -290,6 +292,7 @@ class CourseVersionIntegrationTest {
         cartRepository.deleteAll();
         wishlistRepository.deleteAll();
         paymentTransactionRepository.deleteAll();
+        revenueEntryRepository.deleteAll();
         orderItemRepository.deleteAll();
         orderRepository.deleteAll();
         couponRepository.deleteAll();

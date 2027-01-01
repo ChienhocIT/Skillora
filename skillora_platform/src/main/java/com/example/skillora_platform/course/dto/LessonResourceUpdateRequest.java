@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
+import com.example.skillora_platform.common.HttpUrl;
 import com.example.skillora_platform.course.entity.ResourceType;
 
 import lombok.Getter;
@@ -21,6 +22,7 @@ public class LessonResourceUpdateRequest {
 
     @NotBlank(message = "File URL is required")
     @Size(max = 1000, message = "File URL must be at most 1000 characters")
+    @HttpUrl(message = "File URL must start with http:// or https://")
     private String fileUrl;
 
     @NotNull(message = "Resource type is required")

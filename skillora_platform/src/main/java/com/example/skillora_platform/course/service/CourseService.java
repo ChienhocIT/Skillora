@@ -1,5 +1,7 @@
 package com.example.skillora_platform.course.service;
 
+import java.util.stream.Collectors;
+import java.util.Map;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -50,6 +52,7 @@ public class CourseService {
 
     private static final String DEFAULT_LANGUAGE = "vi";
     private static final String DEFAULT_CURRENCY = "VND";
+    private static final Set<String> SORTABLE = Set.of("createdAt", "totalEnrollments", "avgRating", "price");
 
     private final CourseRepository courseRepository;
     private final CategoryRepository categoryRepository;
@@ -80,12 +83,22 @@ public class CourseService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<CourseSummaryResponse> listMine(String actorEmail, int page, int size, String sort) {
+    public PageResponse<CourseSummaryResponse> listMine(
+            String actorEmail, CourseStatus status, int page, int size, String sort) {
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        Page<CourseSummaryResponse> courses = courseRepository
-                .findByInstructorAndDeletedAtIsNull(actor, pageable(page, size, sort))
-                .map(this::toSummaryResponse);
-        return PageResponse.from(courses);
+        Pageable pageable = pageable(page, size, sort);
+        Page<Course> courses = status == null
+                ? courseRepository.findByInstructorAndDeletedAtIsNull(actor, pageable)
+                : courseRepository.findByInstructorAndStatusAndDeletedAtIsNull(actor, status, pageable);
+        return PageResponse.from(courses.map(this::toSummaryResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<CourseStatus, Long> countMine(String actorEmail) {
+        User actor = permissionService.requireInstructorOrAdmin(actorEmail);
+        return courseRepository.countByStatusForInstructor(actor.getId()).stream()
+                .collect(Collectors.toMap(CourseRepository.StatusCount::getStatus,
+                        CourseRepository.StatusCount::getTotal));
     }
 
     @Transactional(readOnly = true)
@@ -330,7 +343,11 @@ public class CourseService {
             return Sort.by(Sort.Direction.DESC, "createdAt");
         }
         String[] parts = sort.split(",");
-        String property = parts[0].isBlank() ? "createdAt" : parts[0].trim();
+        String property = parts.length == 0 || parts[0].isBlank() ? "createdAt" : parts[0].trim();
+        if (!SORTABLE.contains(property)) {
+            throw new BusinessException("Courses can be sorted by createdAt, totalEnrollments, avgRating or price",
+                    HttpStatus.BAD_REQUEST);
+        }
         Sort.Direction direction = parts.length > 1 && "asc".equalsIgnoreCase(parts[1].trim())
                 ? Sort.Direction.ASC
                 : Sort.Direction.DESC;

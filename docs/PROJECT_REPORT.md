@@ -1,5 +1,7 @@
 # Báo cáo hiện trạng Skillora — cập nhật 29/10/2026
 
+> **Báo cáo lịch sử, chốt ngày 29/10/2026.** Trạng thái hiện tại nằm ở [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Ví dụ đã thay đổi: có xác minh email và duyệt giảng viên, có hoàn tiền, đối soát tự động, hạn mức AI, migration V10.
+
 ## Kết luận và phạm vi
 
 Cập nhật ngày 29/10/2026: branch bàn giao là `feature/marketplace-ui-20261029`, chứa cả bản Docker/P03/P04.1 chưa vào `main` và UI marketplace mới. Phạm vi, nguồn ảnh, kiểm chứng và cách chạy/rollback local được ghi tại [UI_REDESIGN.md](UI_REDESIGN.md). Gói offline release `ade2c0e` không chứa UI v2; cần xuất gói mới nếu muốn chuyển giao UI v2 sang máy khác. PR vào `main` là bước tích hợp mã nguồn, chưa đồng nghĩa hoàn thiện marketplace hoặc phát hành production.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ClipboardCheck, HandCoins, Layers, Ticket, UserCheck, Users } from "lucide-react";
+import { ArrowRight, Banknote, ClipboardCheck, HandCoins, Layers, Ticket, UserCheck, Users } from "lucide-react";
 
 import { Mascot } from "@/components/art";
 import { ErrorState, PageSkeleton } from "@/components/data-state";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 const jumps = [
   { href: "/admin/review-queue", label: "Review queue", detail: "Read new courses and versions", icon: ClipboardCheck },
   { href: "/admin/refunds", label: "Refunds", detail: "Decide requests, record money sent", icon: HandCoins },
+  { href: "/admin/payouts", label: "Payouts", detail: "Pay instructors for a closed month", icon: Banknote },
   { href: "/admin/instructors", label: "Instructors", detail: "Approve who can sell courses", icon: UserCheck },
   { href: "/admin/users", label: "Users", detail: "Find, ban or activate accounts", icon: Users },
   { href: "/admin/coupons", label: "Coupons", detail: "Create discount codes", icon: Ticket },

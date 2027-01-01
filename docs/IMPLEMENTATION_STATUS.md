@@ -1,10 +1,57 @@
-# Skillora — tiến độ thực hiện ngày 28/10/2026
+# Skillora: trạng thái dự án
+
+**Đây là file trạng thái duy nhất.** Khi file khác nói khác, file này đúng. Cập nhật: 01/01/2027, nhánh `feature/sticker-ui-kit`.
+
+## Tóm tắt
+
+- Phạm vi: chợ khóa học trả phí, nhiều giảng viên.
+- Database ở migration V11.
+- 19 lỗi của [đợt rà soát 31/12/2026](reviews/2026-12-31-architecture-progress-review.md) đã sửa hết.
+- **Chưa mở bán thật được.** Chưa thử với nhà cung cấp thật, chưa có staging, tỷ lệ chia tiền giảng viên còn là mức tạm.
+
+## Theo ticket
+
+Nội dung và tiêu chí từng ticket nằm ở [kế hoạch hoàn thiện](COMPLETION_PLAN.md).
+
+| Ticket | Trạng thái | Còn lại |
+|---|---|---|
+| P01 Chính sách | Một phần | Hoa hồng, phí, thuế (đang dùng mức tạm: nền tảng giữ 30%, trả mỗi tháng) |
+| P02 Xác minh email, giảng viên ([chi tiết](IMPLEMENTATION_P02.md)) | Bản đầu xong | Học viên cũ chưa nộp được hồ sơ giảng viên; dò được email qua form đăng ký |
+| P03 Quiz ([chi tiết](IMPLEMENTATION_P03_P04.md)) | Xong | |
+| P04 Chứng chỉ | Một phần | PDF, tra cứu mã công khai, admin thu hồi, tính lại dữ liệu cũ |
+| P05 Phiên bản giáo trình | Mới có vỏ | Phiên bản chỉ đổi tên, mô tả, ảnh. Chưa sửa được bài học của khóa đang bán |
+| P06 Upload file | Chưa | Mới có mã Bunny, chưa thử thật |
+| P07 Vòng đời thanh toán | Xong phần code | Thử sandbox thật của VNPay và MoMo |
+| P08 Hoàn tiền ([chi tiết](IMPLEMENTATION_P08.md)) | Bản đầu xong | API hoàn tiền của cổng, hoàn hàng loạt khi gỡ khóa |
+| P09 Coupon | Xong | |
+| P10 Chia tiền giảng viên ([chi tiết](IMPLEMENTATION_P10.md)) | Bản đầu xong | Chốt tỷ lệ, phí, thuế thật; mức trả tối thiểu |
+| P11 SMTP, OAuth, AI thật | Chưa nghiệm thu | Cần tài khoản thật |
+| P12 Bảo mật | Một phần | 71 file chưa đọc tay từ đợt tháng 10 |
+| P13 Staging, backup | Chưa | Máy chủ, thử khôi phục |
+| P14 UAT, tải | Chưa | Mới có UAT local |
+| P15 Go-live | Chưa | Sau tất cả mục trên |
+
+Giao diện đã làm lại theo bộ kit sticker. Quy tắc nằm ở [DESIGN.md](../skillora_web/DESIGN.md).
+
+## Kiểm chứng gần nhất (01/01/2027, tại máy)
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Backend | 267 test: 196 đạt, 0 lỗi, **71 test MySQL bỏ qua** vì máy không có quyền dùng Docker (CI bắt buộc chạy) |
+| Giao diện | Lint, typecheck, build đạt; 11/11 test proxy; 65/65 test trình duyệt với API giả lập |
+| Nhà cung cấp thật, tải, khôi phục backup | Chưa chạy |
+
+---
+
+## Bằng chứng đợt 28/10/2026 (lịch sử)
+
+Phần dưới giữ nguyên để tra cứu. Số liệu và việc còn chờ trong đó đã cũ.
 
 > Tiến độ mới nhất: [P03 / P04.1](IMPLEMENTATION_P03_P04.md). Bảng U00–U10 và kết quả đóng gói bên dưới là bằng chứng đợt trước; xem tài liệu mới cho migration V5/V6 và gate sau thay đổi nghiệp vụ.
 
 Đã triển khai thay đổi trong working tree của branch `bugfix/release-readiness-20261028`, từ baseline `825469b44ac88852dcdd807a1ec5f87047f20295`. Chưa commit/push. Đã chạy stack Docker local riêng `skillora-package-20261028`; giữ nguyên các stack có trước. [Bản Docker hiện tại](DOCKER_PACKAGE.md), [báo cáo nghiệp vụ](PROJECT_REPORT.md), [kế hoạch hoàn thiện](COMPLETION_PLAN.md), [kế hoạch gốc](UPDATE_PLAN.md), [audit baseline](reviews/2026-10-28-codebase-review.md), [runbook triển khai](DEPLOYMENT.md).
 
-## Kết quả theo ticket
+### Kết quả theo ticket
 
 | Ticket | Thay đổi | Kiểm chứng / trạng thái |
 |---|---|---|
@@ -24,7 +71,7 @@
 
 OAuth chỉ bật khi thêm override `docker-compose.oauth.yml` với Google client đã cấu hình. Không đưa bearer/refresh token vào URL và không bật Google login mặc định.
 
-## Bằng chứng kiểm tra cuối
+### Bằng chứng kiểm tra cuối
 
 | Lệnh / kiểm tra | Kết quả |
 |---|---|
@@ -44,7 +91,7 @@ Lượt kiểm tra trước khi bật Docker từng có 18 test skip. Lượt đ
 
 Logs tại `%TEMP%`: `skillora-implementation-verify.log`, `skillora-implementation-build.log`, `skillora-implementation-lint.log`, `skillora-implementation-e2e.log`. Report chi tiết tại backend `target/surefire-reports` và `target/site/jacoco`; đây là build artifacts, không commit vào repo.
 
-## Việc còn chờ trước release
+### Việc còn chờ trước release
 
 1. Docker local đã đóng các gate MySQL/Nginx/UAT nêu trên; tiếp tục dùng chúng làm regression gate. Kiểm tra backup/restore và tải thực tế vẫn còn chờ.
 2. CI remote: kiểm tra các job từ commit/PR thực; local standalone pass không thay thế runner Ubuntu.

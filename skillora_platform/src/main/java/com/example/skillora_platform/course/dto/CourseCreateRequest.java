@@ -7,6 +7,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 
+import com.example.skillora_platform.common.HttpUrl;
 import com.example.skillora_platform.course.entity.CourseLevel;
 
 import lombok.Getter;
@@ -28,9 +29,11 @@ public class CourseCreateRequest {
     private String description;
 
     @Size(max = 1000, message = "Thumbnail URL must be at most 1000 characters")
+    @HttpUrl(message = "Thumbnail URL must start with http:// or https://")
     private String thumbnailUrl;
 
     @Size(max = 1000, message = "Preview video URL must be at most 1000 characters")
+    @HttpUrl(message = "Preview video URL must start with http:// or https://")
     private String previewVideoUrl;
 
     private CourseLevel level;

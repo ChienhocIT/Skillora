@@ -7,11 +7,13 @@ public record VnPayProperties(
         String tmnCode,
         String hashSecret,
         String paymentUrl,
+        String apiUrl,
         String locale,
         String orderType
 ) {
 
     private static final String DEFAULT_PAYMENT_URL = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+    private static final String DEFAULT_API_URL = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
     private static final String DEFAULT_LOCALE = "vn";
     private static final String DEFAULT_ORDER_TYPE = "other";
 
@@ -20,6 +22,13 @@ public record VnPayProperties(
             return DEFAULT_PAYMENT_URL;
         }
         return paymentUrl;
+    }
+
+    public String resolvedApiUrl() {
+        if (apiUrl == null || apiUrl.isBlank()) {
+            return DEFAULT_API_URL;
+        }
+        return apiUrl;
     }
 
     public String resolvedLocale() {

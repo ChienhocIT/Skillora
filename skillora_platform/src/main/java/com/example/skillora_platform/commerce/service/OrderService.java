@@ -50,6 +50,7 @@ import com.example.skillora_platform.notification.event.OrderCreatedEvent;
 import com.example.skillora_platform.notification.event.OrderPaidEvent;
 import com.example.skillora_platform.notification.event.PaymentFailedEvent;
 import com.example.skillora_platform.notification.event.PaymentPaidEvent;
+import com.example.skillora_platform.payout.service.RevenueLedger;
 import com.example.skillora_platform.user.entity.User;
 import com.example.skillora_platform.user.service.InstructorAccessService;
 
@@ -76,6 +77,7 @@ public class OrderService {
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final RefundLedger refundLedger;
     private final RefundPolicyService refundPolicyService;
+    private final RevenueLedger revenueLedger;
 
     /** READ_COMMITTED so the per-user coupon count is current once the coupon row lock is acquired. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -337,6 +339,7 @@ public class OrderService {
     /** {@code transaction} is null for free orders. */
     private void createEnrollments(Order order, PaymentTransaction transaction) {
         for (OrderItem item : order.getItems()) {
+            revenueLedger.recordSale(item);
             boolean granted = enrollmentAccessService
                     .grant(order.getUser(), item.getCourse(), item.getId(), item.getFinalPrice())
                     .isPresent();

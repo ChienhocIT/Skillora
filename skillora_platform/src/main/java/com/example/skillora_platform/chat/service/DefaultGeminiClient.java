@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -14,14 +16,25 @@ import com.example.skillora_platform.config.GeminiProperties;
 import com.example.skillora_platform.chat.entity.ChatRole;
 import com.example.skillora_platform.exception.BusinessException;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class DefaultGeminiClient implements GeminiClient {
 
     private final GeminiProperties geminiProperties;
-    private final RestClient.Builder restClientBuilder;
+    private final RestClient restClient;
+
+    public DefaultGeminiClient(
+            GeminiProperties geminiProperties,
+            RestClient.Builder restClientBuilder,
+            ClientHttpRequestFactoryBuilder<?> requestFactoryBuilder,
+            ClientHttpRequestFactorySettings requestFactorySettings
+    ) {
+        this.geminiProperties = geminiProperties;
+        this.restClient = restClientBuilder
+                .baseUrl(geminiProperties.resolvedBaseUrl())
+                .requestFactory(requestFactoryBuilder.build(
+                        requestFactorySettings.withReadTimeout(geminiProperties.timeout())))
+                .build();
+    }
 
     @Override
     public GeminiReply generate(String systemInstruction, List<GeminiMessage> messages) {
@@ -37,9 +50,7 @@ public class DefaultGeminiClient implements GeminiClient {
         );
 
         try {
-            JsonNode response = restClientBuilder.baseUrl(geminiProperties.resolvedBaseUrl())
-                    .build()
-                    .post()
+            JsonNode response = restClient.post()
                     .uri("/models/{model}:generateContent", geminiProperties.resolvedModel())
                     .header("x-goog-api-key", geminiProperties.apiKey())
                     .body(requestBody)

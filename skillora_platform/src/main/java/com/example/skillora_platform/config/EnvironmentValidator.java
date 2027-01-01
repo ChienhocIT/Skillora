@@ -54,6 +54,9 @@ public class EnvironmentValidator implements ApplicationRunner {
             requireNonBlank(errors, "MOMO_PARTNER_CODE", environment.getProperty("skillora.payment.momo.partner-code"));
             requireNonBlank(errors, "MOMO_ACCESS_KEY", environment.getProperty("skillora.payment.momo.access-key"));
             requireNonBlank(errors, "MOMO_SECRET_KEY", environment.getProperty("skillora.payment.momo.secret-key"));
+            if (isSandbox("skillora.payment.vnpay.payment-url") != isSandbox("skillora.payment.vnpay.api-url")) {
+                errors.add("VNPAY_URL and VNPAY_API_URL must both be sandbox or both be live");
+            }
             if (environment.getProperty("skillora.payment.ipn.whitelist-enabled", Boolean.class, false)) {
                 requireNonBlank(errors, "VNPAY_IPN_ALLOWED_IPS", environment.getProperty("skillora.payment.ipn.vnpay-allowed-ips"));
                 requireNonBlank(errors, "MOMO_IPN_ALLOWED_IPS", environment.getProperty("skillora.payment.ipn.momo-allowed-ips"));
@@ -64,6 +67,10 @@ public class EnvironmentValidator implements ApplicationRunner {
             throw new IllegalStateException("Invalid production-like environment:\n- "
                     + String.join("\n- ", errors));
         }
+    }
+
+    private boolean isSandbox(String property) {
+        return environment.getProperty(property, "").contains("sandbox.vnpayment.vn");
     }
 
     private boolean isProductionLike() {

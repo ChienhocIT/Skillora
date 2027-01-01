@@ -168,15 +168,15 @@ function CouponForm({ coupon, onSaved }: { coupon?: Coupon; onSaved: () => void 
         name: form.name.trim(),
         discountType: form.discountType,
         discountValue: Number(form.discountValue),
-        maxUses: form.maxUses ? Number(form.maxUses) : null,
         minOrderAmount: Number(form.minOrderAmount),
       };
       return coupon
-        ? // 0 tells the API to remove the limit.
-          adminApi.updateCoupon(coupon.id, { ...body, maxUsesPerUser: Number(form.maxUsesPerUser) })
+        ? // 0 tells the API to remove a limit.
+          adminApi.updateCoupon(coupon.id, { ...body, maxUses: Number(form.maxUses), maxUsesPerUser: Number(form.maxUsesPerUser) })
         : adminApi.createCoupon({
             ...body,
             code: form.code.trim().toUpperCase(),
+            maxUses: form.maxUses ? Number(form.maxUses) : null,
             maxUsesPerUser: form.maxUsesPerUser ? Number(form.maxUsesPerUser) : null,
           });
     },
@@ -186,8 +186,6 @@ function CouponForm({ coupon, onSaved }: { coupon?: Coupon; onSaved: () => void 
     },
     onError: (error) => toast.error((error as Error).message),
   });
-  // The API reads an empty total limit as "leave it as it is", so an existing limit can only be raised.
-  const hadLimit = coupon?.maxUses != null;
 
   return (
     <form
@@ -227,7 +225,7 @@ function CouponForm({ coupon, onSaved }: { coupon?: Coupon; onSaved: () => void 
           )}
         </Field>
         <Field label="Uses in total">
-          {(control) => <Input {...control} {...bind("maxUses")} type="number" min="1" required={hadLimit} placeholder="No limit" />}
+          {(control) => <Input {...control} {...bind("maxUses")} type="number" min="1" placeholder="No limit" />}
         </Field>
         <Field label="Uses per learner">
           {(control) => <Input {...control} {...bind("maxUsesPerUser")} type="number" min="1" placeholder="No limit" />}

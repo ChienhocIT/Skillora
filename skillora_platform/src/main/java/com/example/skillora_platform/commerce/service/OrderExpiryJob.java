@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import com.example.skillora_platform.commerce.repository.OrderRepository;
 import com.example.skillora_platform.config.OrderExpiryProperties;
+import com.example.skillora_platform.config.PaymentReconcileProperties;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,14 +22,16 @@ public class OrderExpiryJob {
     private final OrderRepository orderRepository;
     private final OrderService orderService;
     private final OrderExpiryProperties properties;
+    private final PaymentReconcileProperties reconcileProperties;
 
     /** Each order is closed in its own transaction so one failure does not hold back the rest. */
     @Scheduled(initialDelayString = "${skillora.order-expiry.interval:PT5M}",
             fixedDelayString = "${skillora.order-expiry.interval:PT5M}")
     public int expireStaleOrders() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(properties.pendingTtl());
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime cutoff = now.minus(properties.pendingTtl());
         List<Long> orderIds = orderRepository.findExpirablePendingOrderIds(
-                cutoff, PageRequest.of(0, properties.batchSize()));
+                cutoff, now.minus(reconcileProperties.giveUpAfter()), PageRequest.of(0, properties.batchSize()));
         int expired = 0;
         for (Long orderId : orderIds) {
             try {

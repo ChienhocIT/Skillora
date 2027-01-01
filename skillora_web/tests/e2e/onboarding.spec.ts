@@ -52,6 +52,7 @@ test("verification link waits for a click and reports a used link", async ({ pag
 test("pending instructor sees both steps and can request a new link", async ({ page }) => {
   await signIn(page, "INSTRUCTOR", false);
   await page.route("**/api/backend/courses/me**", (route) => route.fulfill(ok(pageOf([]))));
+  await page.route("**/api/backend/courses/me/counts", (route) => route.fulfill(ok({})));
   await page.route("**/api/backend/instructors/me/application", (route) =>
     route.fulfill(ok({ ...application, emailVerified: false })));
   let attempts = 0;
@@ -73,6 +74,7 @@ test("pending instructor sees both steps and can request a new link", async ({ p
 test("rejected instructor updates the profile and returns to pending", async ({ page }) => {
   await signIn(page, "INSTRUCTOR");
   await page.route("**/api/backend/courses/me**", (route) => route.fulfill(ok(pageOf([]))));
+  await page.route("**/api/backend/courses/me/counts", (route) => route.fulfill(ok({})));
   await page.route("**/api/backend/instructors/me/application", (route) =>
     route.fulfill(ok(route.request().method() === "PUT"
       ? { ...application, ...route.request().postDataJSON() }

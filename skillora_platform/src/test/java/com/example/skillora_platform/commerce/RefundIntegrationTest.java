@@ -40,6 +40,7 @@ import com.example.skillora_platform.commerce.repository.OrderItemRepository;
 import com.example.skillora_platform.commerce.repository.OrderRepository;
 import com.example.skillora_platform.commerce.repository.PaymentTransactionRepository;
 import com.example.skillora_platform.commerce.repository.RefundRepository;
+import com.example.skillora_platform.commerce.service.GatewaySigner;
 import com.example.skillora_platform.commerce.service.PaymentService;
 import com.example.skillora_platform.commerce.service.RefundService;
 import com.example.skillora_platform.course.entity.Course;
@@ -59,6 +60,7 @@ import com.example.skillora_platform.enrollment.repository.LessonProgressReposit
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.notification.entity.NotificationType;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
+import com.example.skillora_platform.payout.repository.RevenueEntryRepository;
 import com.example.skillora_platform.support.InstructorFixtures;
 import com.example.skillora_platform.user.entity.RoleName;
 import com.example.skillora_platform.user.entity.User;
@@ -102,6 +104,7 @@ class RefundIntegrationTest {
     @Autowired private CartItemRepository cartItemRepository;
     @Autowired private CouponRepository couponRepository;
     @Autowired private OrderRepository orderRepository;
+    @Autowired private RevenueEntryRepository revenueEntryRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private PaymentTransactionRepository transactionRepository;
     @Autowired private RefundRepository refundRepository;
@@ -124,6 +127,7 @@ class RefundIntegrationTest {
 
     @AfterEach
     void cleanDatabase() {
+        revenueEntryRepository.deleteAll();
         refundRepository.deleteAll();
         auditLogRepository.deleteAll();
         notificationRepository.deleteAll();
@@ -429,7 +433,7 @@ class RefundIntegrationTest {
         params.put("vnp_ResponseCode", "00");
         params.put("vnp_TransactionStatus", "00");
         params.put("vnp_TransactionNo", gatewayTransactionId);
-        return paymentService.handleVnPayReturn(paymentService.signVnPayParamsForTest(params)).getUrl();
+        return paymentService.handleVnPayReturn(GatewaySigner.vnPayCallback(params)).getUrl();
     }
 
     private JsonNode requestRefund(long orderId, long itemId, User user, int expectedStatus) throws Exception {

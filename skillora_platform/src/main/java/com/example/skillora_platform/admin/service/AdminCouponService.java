@@ -90,7 +90,7 @@ public class AdminCouponService {
             coupon.setDiscountValue(request.getDiscountValue());
         }
         if (request.getMaxUses() != null) {
-            coupon.setMaxUses(request.getMaxUses());
+            coupon.setMaxUses(request.getMaxUses() == 0 ? null : request.getMaxUses());
         }
         if (request.getMaxUsesPerUser() != null) {
             coupon.setMaxUsesPerUser(request.getMaxUsesPerUser() == 0 ? null : request.getMaxUsesPerUser());

@@ -17,10 +17,6 @@ import { instructorApi } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import type { Section } from "@/lib/types";
 
-/** The place after the last item. The backend refuses two items in the same place. */
-const nextOrder = (items: Array<{ orderIndex?: number; position?: number }>) =>
-  Math.max(-1, ...items.map((item) => item.orderIndex ?? item.position ?? 0)) + 1;
-
 export function SectionEditor({ section, onChanged }: { section: Section; onChanged: () => void }) {
   const [title, setTitle] = React.useState(section.title);
   const [order, setOrder] = React.useState(String(section.orderIndex ?? section.position ?? 0));
@@ -89,17 +85,17 @@ export function SectionEditor({ section, onChanged }: { section: Section; onChan
           ))}
         </div>
       ) : null}
-      <LessonCreator key={lessons.length} sectionId={section.id} orderIndex={nextOrder(lessons)} onChanged={onChanged} />
+      <LessonCreator key={lessons.length} sectionId={section.id} onChanged={onChanged} />
     </section>
   );
 }
 
-function LessonCreator({ sectionId, orderIndex, onChanged }: { sectionId: number; orderIndex: number; onChanged: () => void }) {
+function LessonCreator({ sectionId, onChanged }: { sectionId: number; onChanged: () => void }) {
   const [title, setTitle] = React.useState("");
   const [kind, setKind] = React.useState<LessonKind>("VIDEO");
   const create = useMutation<unknown, Error>({
     mutationFn: () =>
-      instructorApi.createLesson(sectionId, { title: title.trim(), type: kind, durationSeconds: 0, orderIndex, preview: false, published: true }),
+      instructorApi.createLesson(sectionId, { title: title.trim(), type: kind, durationSeconds: 0, preview: false, published: true }),
     onSuccess: () => {
       toast.success("Lesson added");
       onChanged();
@@ -141,10 +137,10 @@ function LessonCreator({ sectionId, orderIndex, onChanged }: { sectionId: number
   );
 }
 
-export function SectionCreator({ courseId, sections, onChanged }: { courseId: number; sections: Section[]; onChanged: () => void }) {
+export function SectionCreator({ courseId, onChanged }: { courseId: number; onChanged: () => void }) {
   const [title, setTitle] = React.useState("");
   const create = useMutation<unknown, Error>({
-    mutationFn: () => instructorApi.createSection(courseId, { title: title.trim(), orderIndex: nextOrder(sections), published: true }),
+    mutationFn: () => instructorApi.createSection(courseId, { title: title.trim(), published: true }),
     onSuccess: () => {
       setTitle("");
       toast.success("Section added");
