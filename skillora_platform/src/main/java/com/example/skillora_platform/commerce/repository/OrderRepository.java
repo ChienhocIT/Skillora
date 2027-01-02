@@ -25,16 +25,25 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT o FROM CommerceOrder o WHERE o.id = :id")
     Optional<Order> findDetailedById(@Param("id") Long id);
 
-    /** A recent payment attempt keeps the order open, because the customer may still be at the gateway. */
+    /**
+     * A recent payment attempt keeps the order open, because the customer may still be at the gateway. An older one
+     * keeps it open while the gateway has not said whether money was taken, up to {@code undecidedSince}.
+     */
     @Query("""
             SELECT o.id FROM CommerceOrder o
             WHERE o.status = com.example.skillora_platform.commerce.entity.OrderStatus.PENDING
               AND o.createdAt < :cutoff
               AND NOT EXISTS (
-                  SELECT 1 FROM PaymentTransaction t WHERE t.order = o AND t.createdAt >= :cutoff)
+                  SELECT 1 FROM PaymentTransaction t WHERE t.order = o
+                    AND (t.createdAt >= :cutoff
+                      OR (t.status = com.example.skillora_platform.commerce.entity.TxStatus.PENDING
+                        AND t.createdAt >= :undecidedSince)))
             ORDER BY o.createdAt
             """)
-    List<Long> findExpirablePendingOrderIds(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+    List<Long> findExpirablePendingOrderIds(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("undecidedSince") LocalDateTime undecidedSince,
+            Pageable pageable);
 
     long countByStatus(OrderStatus status);
 

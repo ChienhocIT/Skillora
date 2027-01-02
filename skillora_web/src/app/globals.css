@@ -2,12 +2,97 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Streamdown styles its markdown with Tailwind classes, which Tailwind only
+   generates for files it is told to read. */
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/*/dist/*.js";
+
 @custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ */
+/*  Skillora sticker kit: tokens                                       */
+/*  Source: Skillora Developer Kit, design-system/tokens.css           */
+/* ------------------------------------------------------------------ */
+
+:root {
+  /* Kit palette */
+  --ink: #1e1b2e;
+  --paper: #fff8ec;
+  --white: #ffffff;
+  --dim: #666171;
+  --stroke: #1e1b2e;
+  --mute: #f6f1e8;
+  --rule: #1e1b2e28;
+  --shade: #1e1b2e;
+  --rim: #ffffff;
+  --dots: #957f6324;
+  --stamp: 0 0 0 4px var(--rim), 2px 7px 0 1px var(--shade);
+  --stamp-sm: 0 0 0 3px var(--rim), 1px 5px 0 1px var(--shade);
+  --e-sticker: cubic-bezier(0.22, 0.82, 0.29, 1);
+  --e-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* The kit draws slightly uneven corners, as if cut by hand. */
+  --radius: 0.875rem;
+  --radius-card: 21px 24px 21px 22px;
+  --radius-panel: 28px 24px 28px 22px;
+  --radius-button: 13px 15px 13px 12px;
+  --radius-input: 11px;
+
+  /* Names the shadcn primitives expect */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--white);
+  --card-foreground: var(--ink);
+  --popover: var(--white);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #ffffff;
+  --secondary: var(--mute);
+  --secondary-foreground: var(--ink);
+  --muted: var(--mute);
+  --muted-foreground: var(--dim);
+  --accent: #ffe9a6;
+  --accent-foreground: #1e1b2e;
+  --destructive: #b02a3c;
+  --destructive-foreground: #ffffff;
+  --border: var(--rule);
+  --input: var(--stroke);
+  --ring: #2477bd;
+  --sidebar: var(--white);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--mute);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--stroke);
+  --sidebar-ring: var(--ring);
+}
+
+.dark {
+  --ink: #fff8ec;
+  --paper: #242134;
+  --white: #322f46;
+  --dim: #d2cfe2;
+  --stroke: #100d1c;
+  --mute: #413b53;
+  --rule: #ffffff35;
+  --shade: #080611;
+  --rim: #69647f;
+  --dots: #ffffff12;
+  --primary-foreground: #1e1b2e;
+  --accent: #564c74;
+  --accent-foreground: #fff8ec;
+  --destructive: #ff9fa6;
+  --destructive-foreground: #1e1b2e;
+  --input: #8b85a6;
+  --ring: #7fc0ff;
+  --sidebar-primary-foreground: #1e1b2e;
+}
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-vietnam), ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -18,15 +103,11 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -39,97 +120,641 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+
+  /* Kit colours. `stroke` follows the theme, the paper-sticker colours do not:
+     a gold sticker is gold at night too, always with `coal` text on it. */
+  --color-stroke: var(--stroke);
+  --color-coal: #1e1b2e;
+  --color-gold: #ffd23f;
+  --color-gold-soft: #ffe789;
+  --color-note: #ffe9a6;
+  --color-coral: #ff6b6b;
+  --color-blush: #ffddd9;
+  --color-berry: #812d39;
+  --color-mint: #3ddc97;
+  --color-mint-soft: #abf5d4;
+  --color-pine: #174036;
+  --color-sky: #4d9de0;
+  --color-sky-soft: #cbe6fb;
+  --color-lilac: #b79ced;
+  --color-lilac-soft: #e7dcff;
+  --color-lilac-mid: #d9ccff;
+  --color-plum: #352648;
+
+  --shadow-stamp: var(--stamp);
+  --shadow-stamp-sm: var(--stamp-sm);
+  --shadow-press: 1.5px 3px 0 var(--shade);
+  --ease-sticker: var(--e-sticker);
+  --ease-pop: var(--e-pop);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-2xl: calc(var(--radius) * 1.6);
+  --radius-3xl: calc(var(--radius) * 2);
+  --radius-4xl: calc(var(--radius) * 2.4);
+
+  --animate-stick: stick 0.32s var(--e-pop);
+  --animate-rise: rise 0.25s var(--e-sticker);
+  --animate-heart: heart 0.45s var(--e-pop);
+  --animate-shimmer: shimmer 1.6s linear infinite;
 }
 
-:root {
-  --background: oklch(0.995 0.001 180);
-  --foreground: oklch(0.12 0.008 240);
-  --card: oklch(0.998 0.001 240);
-  --card-foreground: oklch(0.12 0.008 240);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.12 0.008 240);
-  --primary: oklch(0.48 0.11 182); /* Refined Teal Brand Accent */
-  --primary-foreground: oklch(0.99 0.002 240);
-  --secondary: oklch(0.958 0.006 240);
-  --secondary-foreground: oklch(0.16 0.008 240);
-  --muted: oklch(0.958 0.006 240);
-  --muted-foreground: oklch(0.42 0.015 240);
-  --accent: oklch(0.94 0.02 182);
-  --accent-foreground: oklch(0.16 0.008 240);
-  --destructive: oklch(0.55 0.22 25);
-  --border: oklch(0.9 0.008 240);
-  --input: oklch(0.62 0.006 240);
-  --ring: oklch(0.48 0.11 182);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.5rem;
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.12 0.008 240);
-  --sidebar-primary: oklch(0.48 0.11 182);
-  --sidebar-primary-foreground: oklch(0.99 0.002 240);
-  --sidebar-accent: oklch(0.94 0.02 182);
-  --sidebar-accent-foreground: oklch(0.16 0.008 240);
-  --sidebar-border: oklch(0.92 0.005 240);
-  --sidebar-ring: oklch(0.48 0.11 182);
+/* Page width used by the header, the shop pages and the footer */
+@utility wrap {
+  margin-inline: auto;
+  width: min(1240px, 92%);
 }
 
-.dark {
-  --background: oklch(0.175 0.008 220);
-  --foreground: oklch(0.97 0.004 240);
-  --card: oklch(0.21 0.008 220);
-  --card-foreground: oklch(0.97 0.004 240);
-  --popover: oklch(0.15 0.007 240);
-  --popover-foreground: oklch(0.97 0.004 240);
-  --primary: oklch(0.66 0.12 182);
-  --primary-foreground: oklch(0.12 0.006 240);
-  --secondary: oklch(0.22 0.009 240);
-  --secondary-foreground: oklch(0.97 0.004 240);
-  --muted: oklch(0.22 0.009 240);
-  --muted-foreground: oklch(0.7 0.015 240);
-  --accent: oklch(0.22 0.04 182);
-  --accent-foreground: oklch(0.97 0.004 240);
-  --destructive: oklch(0.65 0.18 22);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(0.58 0.008 220);
-  --ring: oklch(0.66 0.12 182);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.15 0.007 240);
-  --sidebar-foreground: oklch(0.97 0.004 240);
-  --sidebar-primary: oklch(0.66 0.12 182);
-  --sidebar-primary-foreground: oklch(0.12 0.006 240);
-  --sidebar-accent: oklch(0.22 0.04 182);
-  --sidebar-accent-foreground: oklch(0.97 0.004 240);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.66 0.12 182);
-}
+/* ------------------------------------------------------------------ */
+/*  Base                                                               */
+/* ------------------------------------------------------------------ */
 
 @layer base {
   * {
-    @apply border-border outline-ring/40;
-  }
-  body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/20;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    text-rendering: optimizeLegibility;
-    background: var(--background);
+    @apply border-border;
   }
   html {
     @apply font-sans scroll-smooth;
   }
+  body {
+    @apply text-foreground antialiased selection:bg-gold selection:text-coal;
+    text-rendering: optimizeLegibility;
+    background-color: var(--background);
+    background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
+    background-size: 20px 20px;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]):not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sticker surfaces                                                   */
+/* ------------------------------------------------------------------ */
+
+@layer components {
+  /* A cut-out panel: ink edge, white rim, hard shadow. */
+  .sticker {
+    border: 2px solid var(--stroke);
+    border-radius: var(--radius-card);
+    background-color: var(--card);
+    box-shadow: var(--stamp);
+  }
+
+  /* A panel with a paper colour of its own. Text stays coal in both themes. */
+  .sticker-gold,
+  .sticker-lilac,
+  .sticker-honey {
+    color: #1e1b2e;
+    --muted-foreground: #423447;
+    --foreground: #1e1b2e;
+    --ink: #1e1b2e;
+  }
+  .sticker-gold {
+    background-color: #ffd23f;
+    background-image: radial-gradient(#fff5c387 1px, transparent 1.5px);
+    background-size: 16px 16px;
+  }
+  .sticker-lilac {
+    background-color: #d9ccff;
+  }
+  .sticker-honey {
+    background-color: #fee28b;
+  }
+
+  /* Handwritten note on yellow paper */
+  .note {
+    border: 1.6px dashed #1e1b2e;
+    border-radius: 14px;
+    background-color: #ffe9a6;
+    color: #352645;
+    --muted-foreground: #504760;
+    --foreground: #1e1b2e;
+    padding: 14px 16px;
+    font-size: 0.875rem;
+  }
+
+  /* The large lighter circle behind the mascots */
+  .sunburst {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .sunburst::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -50% 1% -40% 51%;
+    border-radius: 50%;
+    rotate: 24deg;
+    background: #ffe789;
+    opacity: 0.93;
+  }
+
+  /* White brush line under the second line of a headline */
+  .brush {
+    position: relative;
+    display: inline-block;
+    isolation: isolate;
+  }
+  .brush::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: 0;
+    bottom: -4%;
+    width: 100%;
+    height: 12px;
+    border: solid #fff;
+    border-width: 7px 0 0;
+    border-radius: 50%;
+    rotate: -2deg;
+    transform-origin: left;
+  }
+  .brush-gold::after {
+    border-color: #ffd23f;
+  }
+
+  /* Active item in a navigation list: a gold sticker, slightly crooked */
+  .nav-item {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: 13px;
+    padding: 0.5rem 0.8rem;
+    font-size: 0.875rem;
+    font-weight: 800;
+    letter-spacing: -0.012em;
+    transition: background-color 0.15s;
+  }
+  .nav-item > svg {
+    width: 1.2rem;
+    height: 1.2rem;
+    flex: none;
+    transition: rotate 0.25s var(--e-pop), scale 0.25s var(--e-pop);
+  }
+  .nav-item:hover {
+    background-color: var(--mute);
+  }
+  .nav-item:hover > svg {
+    rotate: -8deg;
+    scale: 1.12;
+  }
+  .nav-item[aria-current="page"] {
+    background-color: #ffd23f;
+    color: #1e1b2e;
+    outline: 2px solid var(--stroke);
+    box-shadow: 1px 2px 0 var(--shade);
+    transform: rotate(-1.4deg);
+    animation: stick 0.32s var(--e-pop);
+  }
+  .nav-item[aria-current="page"]:focus-visible {
+    outline: 3px solid var(--ring);
+  }
+
+  /* Dashed separator, the kit's only divider */
+  .dashed-rule {
+    border-top: 1.5px dashed var(--rule);
+  }
+
+  /* Meter: a pencil-hatched bar */
+  .meter-fill {
+    border-radius: 12px;
+    background: repeating-linear-gradient(108deg, #ffd23f 0 4px, #eba320 5px 7px);
+    transform-origin: left;
+    animation: grow-bar 0.6s var(--e-sticker);
+    transition: transform 0.5s var(--e-sticker);
+  }
+
+  /* Letter tile for quiz answers, avatars and steps */
+  .coin {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    border: 2px solid var(--stroke);
+    border-radius: 50%;
+    font-size: 0.8rem;
+    font-weight: 800;
+  }
+
+  /* A <details> that opens smoothly where the browser can animate to auto height */
+  .fold {
+    interpolate-size: allow-keywords;
+  }
+  .fold > summary {
+    list-style: none;
+  }
+  .fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold .fold-arrow {
+    transition: rotate 0.25s var(--e-pop);
+  }
+  .fold[open] > summary .fold-arrow {
+    rotate: 180deg;
+  }
+  .fold::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition: block-size 0.3s var(--e-sticker), content-visibility 0.3s allow-discrete;
+  }
+  .fold[open]::details-content {
+    block-size: auto;
+  }
+
+  /* Answer slip in a quiz. Every other one leans the other way. */
+  .quiz-option {
+    position: relative;
+    display: flex;
+    min-height: 3.75rem;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.8rem;
+    border: 2px solid var(--stroke);
+    border-radius: 17px;
+    background-color: var(--card);
+    padding: 0.7rem 0.95rem;
+    font-weight: 500;
+    box-shadow: 2px 3px 0 var(--shade);
+    rotate: -0.7deg;
+    transition: translate 0.15s, rotate 0.25s var(--e-pop), background-color 0.15s;
+  }
+  .quiz-option:nth-child(even) {
+    rotate: 0.7deg;
+  }
+  .quiz-option:hover:not(:has(:disabled)) {
+    translate: 0 -2px;
+    rotate: 0deg;
+  }
+  .quiz-option:has([data-state="checked"]) {
+    background-color: #ffd23f;
+    color: #1e1b2e;
+    font-weight: 800;
+  }
+  .quiz-option:has([data-state="checked"]) .coin {
+    border-color: #1e1b2e;
+    background-color: #fff;
+    animation: stick 0.3s var(--e-pop);
+  }
+  .quiz-option:has(:disabled) {
+    cursor: default;
+  }
+  .quiz-option:has(:focus-visible) {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+
+  .avatar-sticker {
+    border: 2px solid var(--stroke);
+    background-color: #cdb8ff;
+    color: #1e1b2e;
+    font-weight: 800;
+    rotate: 5deg;
+  }
+
+  /* A sticker the learner put on the page: it lands with a slap */
+  .sticker-piece {
+    animation: stick 0.35s var(--e-pop);
+    transition: scale 0.2s var(--e-pop);
+  }
+  .sticker-piece > * {
+    pointer-events: none;
+  }
+
+  /* Squared notebook page for the sticker book */
+  .notebook {
+    position: relative;
+    border: 2px solid var(--stroke);
+    border-radius: 16px;
+    box-shadow: inset 12px 0 #0001;
+    background:
+      linear-gradient(90deg, transparent 40px, #ff6b6b88 40px 42px, transparent 42px),
+      repeating-linear-gradient(var(--paper) 0 27px, #799ada70 27px 28px);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Art                                                                */
+/* ------------------------------------------------------------------ */
+
+@layer components {
+  .mascot-box,
+  .doodle,
+  .sticker-badge,
+  .cast-trails {
+    display: block;
+    flex: none;
+  }
+  .mascot-box {
+    width: 170px;
+    max-width: 100%;
+  }
+  .mascot-box > svg,
+  .doodle > svg,
+  .sticker-badge > svg,
+  .cast-trails > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .mascot {
+    transform-origin: 50% 90%;
+    animation: sway 3.5s ease-in-out infinite;
+  }
+  .character {
+    filter: url(#cut);
+  }
+  .eyes,
+  .waver {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .eyes {
+    animation: blink 5.2s infinite;
+  }
+  .waver {
+    transform-origin: 10% 85%;
+    animation: wave 3.5s ease-in-out 2;
+  }
+  .mascot-box:hover .waver {
+    animation: wave 1.6s ease-in-out infinite;
+  }
+  .pupil {
+    transform: translate(var(--px, 0), var(--py, 0));
+    transition: transform 0.12s linear;
+  }
+
+  .sticker-cover {
+    overflow: hidden;
+    background-image: radial-gradient(#fff9 1px, transparent 1.5px);
+    background-size: 16px 16px;
+  }
+  .sticker-cover > svg {
+    width: 100%;
+    height: 100%;
+    transition: scale 0.35s var(--e-pop), rotate 0.35s var(--e-pop);
+  }
+
+  .cast {
+    position: relative;
+    aspect-ratio: 2 / 1;
+    isolation: isolate;
+  }
+  .cast > * {
+    position: absolute;
+  }
+  .cast-trails {
+    inset: 0;
+    z-index: -1;
+  }
+  .cast-plane { left: 25%; top: -6%; width: 13%; z-index: -1; transform: rotate(-4deg); }
+  .cast-star { left: 3%; top: 3%; width: 9%; z-index: -1; transform: rotate(-13deg); }
+  .cast-spark { left: 83%; top: 4%; width: 9%; z-index: -1; transform: rotate(8deg); }
+  .cast .cast-lead { left: 27%; top: 4%; width: 46%; z-index: 2; }
+  .cast .cast-owl { left: -2%; top: 28%; width: 34%; rotate: -9deg; }
+  .cast .cast-bulb { right: -3%; top: 22%; width: 33%; rotate: 14deg; }
+  .cast-owl .mascot { animation-delay: -1.25s; }
+  .cast-bulb .mascot { animation-delay: -2s; }
+
+  /* The page-load moment: each sticker is slapped onto the paper, then the
+     plane flies in along its trail. Runs once, only on the hero. */
+  .cast-enter > .cast-owl { animation: slap 0.5s 0.12s var(--e-pop) backwards; }
+  .cast-enter > .cast-bulb { animation: slap 0.5s 0.28s var(--e-pop) backwards; }
+  .cast-enter > .cast-lead { animation: slap 0.55s 0.44s var(--e-pop) backwards; }
+  .cast-enter > .cast-star,
+  .cast-enter > .cast-spark { animation: twinkle-in 0.4s 0.85s var(--e-pop) backwards; }
+  .cast-enter > .cast-plane { animation: fly-in 1.1s 0.8s var(--e-sticker) backwards; }
+  .cast-enter + * .brush::after,
+  .brush-enter::after { animation: brush 0.55s 0.75s var(--e-sticker) backwards; }
+
+  /* Nobody looks while a password is typed. */
+  .no-peek:has(input[type="password"]:focus) .eyes {
+    animation: none;
+    transform: scaleY(0.08);
+  }
+  .no-peek .eyes {
+    transition: transform 0.18s;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Motion                                                             */
+/* ------------------------------------------------------------------ */
+
+@keyframes sway {
+  0%, 100% { transform: rotate(-1deg); }
+  50% { transform: scale(1.01, 0.97) rotate(2deg); }
+}
+@keyframes wave {
+  0%, 33%, 100% { transform: rotate(0); }
+  8%, 24% { transform: rotate(10deg); }
+  16% { transform: rotate(-9deg); }
+}
+@keyframes blink {
+  0%, 95%, 100% { transform: scaleY(1); }
+  97.5% { transform: scaleY(0.08); }
+}
+@keyframes slap {
+  from { opacity: 0; scale: 1.55; translate: 0 -14%; }
+  60% { opacity: 1; }
+}
+@keyframes twinkle-in {
+  from { opacity: 0; scale: 0; }
+}
+@keyframes fly-in {
+  from { opacity: 0; translate: -260% 190%; rotate: 25deg; }
+  30% { opacity: 1; }
+}
+@keyframes brush {
+  from { transform: scaleX(0); }
+}
+@keyframes stick {
+  from { scale: 1.12; opacity: 0.4; }
+}
+@keyframes rise {
+  from { opacity: 0; translate: 0 8px; }
+}
+@keyframes heart {
+  0% { scale: 0.6; }
+  45% { scale: 1.45; rotate: -12deg; }
+}
+@keyframes grow-bar {
+  from { transform: scaleX(0.03); }
+}
+@keyframes shimmer {
+  to { background-position: -220% 0; }
+}
+@keyframes nudge {
+  0%, 100% { translate: 0; }
+  25% { translate: -5px; }
+  75% { translate: 5px; }
+}
+
+/* Course card: hovering peels the sticker off the page */
+.course-card {
+  transition: rotate 0.28s var(--e-pop), translate 0.28s var(--e-pop), box-shadow 0.28s var(--e-sticker);
+}
+@media (hover: hover) and (pointer: fine) {
+  .course-card:hover {
+    translate: 0 -5px;
+    rotate: -0.7deg;
+    box-shadow: 0 0 0 4px var(--rim), 5px 13px 0 1px var(--shade);
+  }
+  .course-card:nth-child(even):hover {
+    rotate: 0.7deg;
+  }
+  .course-card:hover .sticker-cover > svg,
+  .course-card:hover .course-card-image {
+    scale: 1.06;
+    rotate: 1.5deg;
+  }
+  .course-card:hover .card-arrow {
+    translate: 3px 0;
+  }
+}
+.course-card-image {
+  transition: scale 0.35s var(--e-pop), rotate 0.35s var(--e-pop);
+}
+.card-arrow {
+  transition: translate 0.2s var(--e-pop);
+}
+
+/* A field with an error nudges once */
+[aria-invalid="true"] {
+  animation: nudge 0.18s 2;
+}
+
+/* Theme change: the new theme spreads out from the switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Confetti and other one-off effects are appended to this layer */
+.fx-layer {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Layout helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+/* Shared layer order: workspace sidebar 30, mobile purchase 30, header 40,
+   Radix overlays 50, effects 60, skip link 100. */
+.marketplace-header [data-slot="button"] {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --stamp: 0 0 0 3px var(--rim), 1px 5px 0 1px var(--shade);
+    --radius-card: 17px 19px 17px 20px;
+  }
+  .sunburst::before {
+    inset: -24% -15% 53%;
+  }
+  .brush::after {
+    height: 7px;
+    border-width: 4px 0 0;
+  }
+  [data-slot="button"]:not([data-variant="link"]),
+  [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+  }
+}
+
+/* Tables turn into labelled stacks on phones instead of scrolling sideways */
+@media (max-width: 767px) {
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+  }
+  .stack-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .stack-table tr {
+    padding: 0.6rem 0 1rem;
+  }
+  .stack-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    flex: none;
+    min-width: 4.5rem;
+    color: var(--dim);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: left;
+  }
+  .stack-table td[data-label=""]::before {
+    display: none;
+  }
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 100;
+  transform: translateY(-180%);
+  border: 2px solid #1e1b2e;
+  border-radius: var(--radius-button);
+  background: #ffd23f;
+  color: #1e1b2e;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+  transition: transform 0.2s ease;
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -139,204 +764,28 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
-}
-
-/* ------------------------------------------------------------------ */
-/*  Brand tokens & premium utilities                                  */
-/* ------------------------------------------------------------------ */
-
-:root {
-  --radius-card: 0.5rem;
-  --radius-panel: 0.75rem;
-  --radius-button: 0.375rem;
-  --radius-input: 0.375rem;
-  --skillora-teal: oklch(0.48 0.11 182);
-  --skillora-teal-light: oklch(0.94 0.02 182);
-  --surface-subtle: oklch(0.985 0.004 240);
-  --surface-panel: oklch(1 0 0 / 86%);
-  --surface-panel-solid: oklch(1 0 0);
-  
-  /* Premium Soft Shadows */
-  --premium-shadow: 0 2px 10px -5px rgba(15, 45, 40, 0.18);
-  --premium-shadow-hover: 0 5px 18px -8px rgba(15, 45, 40, 0.22);
-  --hero-surface: oklch(0.96 0.018 175);
-  --cover-surface: oklch(0.93 0.025 175);
-  --panel-ring: color-mix(in oklch, var(--border) 82%, transparent);
-}
-
-.dark {
-  --hero-surface: oklch(0.25 0.025 180);
-  --cover-surface: oklch(0.28 0.03 180);
-  --skillora-teal: oklch(0.66 0.12 182);
-  --skillora-teal-light: oklch(0.22 0.04 182);
-  --surface-subtle: oklch(0.14 0.007 240);
-  --surface-panel: oklch(0.16 0.008 240 / 82%);
-  --surface-panel-solid: oklch(0.15 0.007 240);
-  --premium-shadow: 0 20px 55px -36px rgba(0, 0, 0, 0.58), 0 2px 14px -8px rgba(0, 0, 0, 0.28);
-  --premium-shadow-hover: 0 28px 70px -38px rgba(13, 148, 136, 0.18), 0 8px 28px -14px rgba(0, 0, 0, 0.38);
-  --panel-ring: color-mix(in oklch, var(--border) 72%, transparent);
-}
-
-/* Hero gradient overlay for marketplace pages */
-.hero-gradient {
-  background:
-    radial-gradient(circle at 8% 12%, oklch(0.72 0.12 182 / 42%), transparent 26rem),
-    radial-gradient(circle at 86% 8%, oklch(0.58 0.08 210 / 22%), transparent 24rem),
-    linear-gradient(135deg, oklch(0.19 0.035 220), oklch(0.25 0.06 182));
-}
-
-.dark .hero-gradient {
-  background: radial-gradient(circle at 0% 0%, oklch(0.2 0.06 182) 0%, oklch(0.1 0.03 182) 100%);
-}
-
-/* Star rating display */
-.star-filled {
-  color: oklch(0.79 0.17 75);
-}
-
-/* Glassmorphism Panel - edge refraction and inner border */
-.glass-panel {
-  background: var(--surface-panel);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid color-mix(in oklch, var(--border) 82%, transparent);
-  box-shadow: var(--premium-shadow);
-}
-
-.dark .glass-panel {
-  background: var(--surface-panel);
-  border-color: color-mix(in oklch, var(--border) 72%, transparent);
-}
-
-/* Custom Scrollbar for clean UI layout */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: oklch(0.8 0.005 240);
-  border-radius: 9999px;
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: oklch(0.3 0.005 240);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--skillora-teal);
-}
-
-/* Custom premium hover cards styling */
-.premium-card {
-  box-shadow: var(--premium-shadow);
-  transition:
-    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.app-surface {
-  background: var(--background);
-}
-
-.catalog-hero { background: var(--hero-surface); }
-.course-cover { background: var(--cover-surface); }
-.course-intro { background: var(--muted); }
-
-/* Shared layer order: workspace sidebar 30, mobile purchase 30, header 40,
-   Radix overlays 50, skip link 100. */
-.marketplace-header [data-slot="button"] { min-width: 2.75rem; min-height: 2.75rem; }
-
-@media (max-width: 767px) {
-  [data-slot="button"]:not([data-variant="link"]),
-  [data-slot="select-trigger"] { min-height: 2.75rem; }
-}
-
-.panel-ring {
-  border: 1px solid var(--panel-ring);
-  box-shadow: var(--premium-shadow);
-}
-
-.text-pretty {
-  text-wrap: pretty;
-}
-
-.text-balance {
-  text-wrap: balance;
-}
-
-.skip-link {
-  position: fixed;
-  left: 1rem;
-  top: 1rem;
-  z-index: 100;
-  transform: translateY(-150%);
-  border-radius: var(--radius-button);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  padding: 0.625rem 0.875rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  transition: transform 0.2s ease;
-}
-
-.skip-link:focus {
-  transform: translateY(0);
-}
-
-.course-card-image {
-  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .premium-card:hover {
-    box-shadow: var(--premium-shadow-hover);
-    transform: translateY(-2px);
-  }
-
-  .course-card:hover .course-card-image {
-    transform: scale(1.035);
+  .mascot,
+  .eyes,
+  .waver {
+    animation: none !important;
   }
 }
 
-.scrollbar-none {
-  scrollbar-width: none;
-}
-
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
-}
-
-/* Sticky purchase card positioning */
-@media (min-width: 1280px) {
-  .sticky-purchase {
-    position: sticky;
-    top: 5.5rem;
+/* Printing from the certificate dialog prints the certificate and nothing else. */
+@media print {
+  body:has(#certificate) {
+    visibility: hidden;
   }
-}
-
-/* Mobile bottom purchase bar */
-.mobile-purchase-bar {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  border-top: 1px solid var(--border);
-  background: var(--background);
-  padding: 0.75rem 1rem;
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-}
-
-@media (min-width: 1280px) {
-  .mobile-purchase-bar {
-    display: none;
+  #certificate,
+  #certificate * {
+    visibility: visible;
+    print-color-adjust: exact;
+  }
+  #certificate {
+    position: fixed;
+    inset: 12mm 12mm auto;
   }
 }

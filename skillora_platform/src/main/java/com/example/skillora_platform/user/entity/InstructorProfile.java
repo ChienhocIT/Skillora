@@ -45,11 +45,18 @@ public class InstructorProfile extends BaseEntity {
     @Column(name = "intro_video_url", length = 1000)
     private String introVideoUrl;
 
-    @Column(name = "payout_method", length = 50)
+    /** Bank or wallet name. */
+    @Column(name = "payout_method", length = 100)
     private String payoutMethod;
 
     @Column(name = "payout_account")
     private String payoutAccount;
+
+    @Column(name = "payout_account_holder", length = 150)
+    private String payoutAccountHolder;
+
+    @Column(name = "payout_account_updated_at")
+    private LocalDateTime payoutAccountUpdatedAt;
 
     /** True only while reviewStatus is APPROVED; kept for the existing public API and column. */
     @Column(name = "verified", nullable = false)

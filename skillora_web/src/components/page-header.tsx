@@ -4,20 +4,18 @@ export function PageHeader({
   actions,
 }: {
   title: string;
-  description?: string;
+  description?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 border-b border-border/65 pb-6 md:flex-row md:items-end md:justify-between">
-      <div className="space-y-2.5">
-        <h1 className="text-2xl font-black leading-tight tracking-[-0.03em] text-balance md:text-3xl">
-          {title}
-        </h1>
+    <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.045em] [overflow-wrap:anywhere] md:text-4xl">{title}</h1>
         {description ? (
-          <p className="max-w-2xl text-base leading-7 text-pretty text-muted-foreground">{description}</p>
+          <p className="mt-2 max-w-2xl text-base leading-7 text-pretty text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
     </div>
   );
 }

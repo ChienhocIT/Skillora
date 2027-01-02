@@ -71,6 +71,15 @@ jobs:
           grep -q 'failures="0"' "$REPORT"
           grep -Eq 'tests="[1-9][0-9]*"' "$REPORT"
 
+      - name: Assert MySQL payout validation ran
+        run: |
+          REPORT="target/surefire-reports/TEST-com.example.skillora_platform.payout.PayoutMySqlTest.xml"
+          test -f "$REPORT"
+          grep -q 'skipped="0"' "$REPORT"
+          grep -q 'errors="0"' "$REPORT"
+          grep -q 'failures="0"' "$REPORT"
+          grep -Eq 'tests="[1-9][0-9]*"' "$REPORT"
+
       - name: Assert MySQL quiz attempt validation ran
         run: |
           REPORT="target/surefire-reports/TEST-com.example.skillora_platform.quiz.QuizAttemptMySqlTest.xml"
@@ -109,6 +118,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: No known high-risk packages in production
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         run: npm run lint

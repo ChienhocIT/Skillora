@@ -17,12 +17,15 @@ export const queryKeys = {
   enrollmentsRoot: ["enrollments"] as const,
   enrollments: (scope: string, filters?: Record<string, unknown>) =>
     ["enrollments", scope, filters] as const,
+  enrollment: (enrollmentId: number) => ["enrollments", "one", enrollmentId] as const,
+  courseEnrollment: (courseId?: number) => ["enrollments", "course", courseId] as const,
   enrollmentProgress: (enrollmentId: number) =>
     ["enrollment-progress", enrollmentId] as const,
   lesson: (lessonId: number) => ["lesson", lessonId] as const,
 
   /* Commerce */
   cart: ["cart"] as const,
+  cartCoupon: (code: string, courseIds: number[]) => ["cart-coupon", code, ...courseIds] as const,
   wishlist: ["wishlist"] as const,
   ordersRoot: ["orders"] as const,
   orders: (scope: string, filters?: Record<string, unknown>) =>
@@ -51,6 +54,11 @@ export const queryKeys = {
   instructorCoursesRoot: ["instructor-courses"] as const,
   instructorCourses: (filters?: Record<string, unknown>) =>
     ["instructor-courses", filters] as const,
+  earningsRoot: ["earnings"] as const,
+  earnings: ["earnings", "summary"] as const,
+  earningsEntries: (page: number) => ["earnings", "entries", page] as const,
+  earningsPayouts: (page: number) => ["earnings", "payouts", page] as const,
+  instructorCourseCounts: ["instructor-courses", "counts"] as const,
   builderCourse: (courseId: number) => ["builder-course", courseId] as const,
   builderSections: (courseId: number) => ["builder-sections", courseId] as const,
   courseVersions: (courseId: number) => ["course-versions", courseId] as const,
@@ -69,6 +77,10 @@ export const queryKeys = {
   adminInstructors: (status: string) => ["admin-instructors", status] as const,
   adminRefundsRoot: ["admin-refunds"] as const,
   adminRefunds: (status: string, page: number) => ["admin-refunds", status, page] as const,
+  adminPayoutsRoot: ["admin-payouts"] as const,
+  adminPayouts: (status: string, page: number) => ["admin-payouts", status, page] as const,
+  adminPayoutEntries: (payoutId: number, page: number) => ["admin-payouts", "entries", payoutId, page] as const,
+  adminPayoutReport: ["admin-payouts", "report"] as const,
   adminUsersRoot: ["admin-users"] as const,
   adminUsers: (filters?: Record<string, unknown>) =>
     ["admin-users", filters] as const,

@@ -65,6 +65,7 @@ import com.example.skillora_platform.notification.event.PaymentFailedEvent;
 import com.example.skillora_platform.notification.event.PaymentPaidEvent;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
 import com.example.skillora_platform.notification.service.NotificationService;
+import com.example.skillora_platform.payout.repository.RevenueEntryRepository;
 import com.example.skillora_platform.review.dto.ReviewCreateRequest;
 import com.example.skillora_platform.review.repository.ReviewLikeRepository;
 import com.example.skillora_platform.review.repository.ReviewRepository;
@@ -122,6 +123,7 @@ class NotificationIntegrationTest {
     @Autowired private WishlistRepository wishlistRepository;
     @Autowired private CouponRepository couponRepository;
     @Autowired private OrderRepository orderRepository;
+    @Autowired private RevenueEntryRepository revenueEntryRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
     @Autowired private NotificationRepository notificationRepository;
@@ -418,6 +420,7 @@ class NotificationIntegrationTest {
         cartRepository.deleteAll();
         wishlistRepository.deleteAll();
         paymentTransactionRepository.deleteAll();
+        revenueEntryRepository.deleteAll();
         orderItemRepository.deleteAll();
         orderRepository.deleteAll();
         couponRepository.deleteAll();

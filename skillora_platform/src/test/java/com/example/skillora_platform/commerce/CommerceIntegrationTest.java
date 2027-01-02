@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,7 +34,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,7 +60,12 @@ import com.example.skillora_platform.commerce.repository.PaymentTransactionRepos
 import com.example.skillora_platform.commerce.repository.RefundRepository;
 import com.example.skillora_platform.commerce.repository.WishlistRepository;
 import com.example.skillora_platform.commerce.service.CouponService;
+import com.example.skillora_platform.commerce.service.GatewaySigner;
 import com.example.skillora_platform.commerce.service.MomoClient;
+import com.example.skillora_platform.commerce.service.MomoQueryPayload;
+import com.example.skillora_platform.commerce.service.MomoQueryResult;
+import com.example.skillora_platform.commerce.service.PaymentReconciliationJob;
+import com.example.skillora_platform.commerce.service.VnPayClient;
 import com.example.skillora_platform.commerce.service.MomoCreatePaymentPayload;
 import com.example.skillora_platform.commerce.service.MomoCreatePaymentResult;
 import com.example.skillora_platform.commerce.service.OrderExpiryJob;
@@ -72,6 +81,7 @@ import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.notification.entity.NotificationType;
 import com.example.skillora_platform.notification.repository.NotificationRepository;
+import com.example.skillora_platform.payout.repository.RevenueEntryRepository;
 import com.example.skillora_platform.support.InstructorFixtures;
 import com.example.skillora_platform.user.entity.Role;
 import com.example.skillora_platform.user.entity.RoleName;
@@ -87,6 +97,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -137,12 +151,16 @@ class CommerceIntegrationTest {
     @Autowired private CartItemRepository cartItemRepository;
     @Autowired private CouponRepository couponRepository;
     @Autowired private OrderRepository orderRepository;
+    @Autowired private RevenueEntryRepository revenueEntryRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private PaymentTransactionRepository paymentTransactionRepository;
     @Autowired private RefundRepository refundRepository;
     @Autowired private NotificationRepository notificationRepository;
 
+    @Autowired private PaymentReconciliationJob reconciliationJob;
+
     @MockBean private MomoClient momoClient;
+    @MockBean private VnPayClient vnPayClient;
 
     private User instructor;
     private User student;
@@ -518,9 +536,32 @@ class CommerceIntegrationTest {
     }
 
     @Test
+    void shouldRoundPercentCouponToWholeDongSoGatewaysAcceptTheAmount() throws Exception {
+        when(momoClient.createPayment(any(MomoCreatePaymentPayload.class))).thenAnswer(invocation -> {
+            MomoCreatePaymentPayload payload = invocation.getArgument(0);
+            return new MomoCreatePaymentResult(payload.partnerCode(), payload.requestId(), payload.orderId(),
+                    payload.amount(), 123L, "Successful.", 0, "https://pay.momo.vn/" + payload.orderId(), null);
+        });
+        createCoupon("ODD15", DiscountType.PERCENT, money("15"), 100, 0, null, true, null, null);
+        Course course = createCourse("Odd Price Course", money("199999"), CourseStatus.PUBLISHED, false);
+        addToCart(course.getId(), studentToken, status().isCreated());
+
+        // 15% of 199,999 is 29,999.85.
+        validateCoupon("ODD15", status().isOk())
+                .andExpect(jsonPath("$.data.discountAmount").value(30000.0))
+                .andExpect(jsonPath("$.data.totalAmount").value(169999.0));
+        Long orderId = postJson("/api/v1/orders/checkout", "{ \"couponCode\": \"ODD15\" }",
+                studentToken, status().isCreated()).at("/data/id").asLong();
+        postJson("/api/v1/payments/momo/create", "{ \"orderId\": %d }".formatted(orderId),
+                studentToken, status().isCreated());
+        assertThat(paymentTransactionRepository.findAll().get(0).getAmount()).isEqualByComparingTo("169999");
+    }
+
+    @Test
     void shouldCreateMomoPaymentAndCompleteViaIpn() throws Exception {
         when(momoClient.createPayment(any(MomoCreatePaymentPayload.class))).thenAnswer(invocation -> {
             MomoCreatePaymentPayload payload = invocation.getArgument(0);
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(payload.partnerCode()).isEqualTo("MOMO");
             assertThat(payload.storeName()).isEqualTo("Skillora");
             assertThat(payload.storeId()).isEqualTo("SkilloraStore");
@@ -552,7 +593,7 @@ class CommerceIntegrationTest {
         assertThat(rawRequest.at("/requestType").asText()).isEqualTo("captureWallet");
 
         MomoIpnRequest ipn = momoIpn(tx, 0, "Successful.", "qr", "1001");
-        ipn.setSignature(paymentService.signMomoIpnForTest(ipn));
+        ipn.setSignature(GatewaySigner.momoCallback(ipn));
         postMomoIpn(ipn).andExpect(status().isNoContent());
         postMomoIpn(ipn).andExpect(status().isNoContent());
 
@@ -602,7 +643,7 @@ class CommerceIntegrationTest {
                 .at("/data/paymentTransactionId").asLong();
         PaymentTransaction tx = paymentTransactionRepository.findById(txId).orElseThrow();
         MomoIpnRequest ipn = momoIpn(tx, 1006, "Payment failed.", "qr", "1003");
-        ipn.setSignature(paymentService.signMomoIpnForTest(ipn));
+        ipn.setSignature(GatewaySigner.momoCallback(ipn));
 
         postMomoIpn(ipn).andExpect(status().isNoContent());
 
@@ -700,7 +741,7 @@ class CommerceIntegrationTest {
                 studentToken, status().isCreated()).at("/data/paymentTransactionId").asLong();
         MomoIpnRequest ipn = momoIpn(paymentTransactionRepository.findById(txId).orElseThrow(),
                 0, "Successful.", "qr", "2001");
-        ipn.setSignature(paymentService.signMomoIpnForTest(ipn));
+        ipn.setSignature(GatewaySigner.momoCallback(ipn));
         cancel(orderId, 200);
 
         postMomoIpn(ipn).andExpect(status().isNoContent());
@@ -709,9 +750,9 @@ class CommerceIntegrationTest {
 
         // MoMo sends our transaction id back as orderId; the customer must land on the order itself.
         String redirect = mockMvc.perform(get("/api/v1/payments/momo/return")
-                        .param("orderId", ipn.getOrderId()).param("resultCode", "0"))
+                        .params(momoReturnParams(ipn)))
                 .andReturn().getResponse().getRedirectedUrl();
-        assertThat(redirect).contains("orderId=" + orderId + "&").contains("status=PAID");
+        assertThat(redirect).contains("orderId=" + orderId + "&").contains("status=REVIEW");
     }
 
     @Test
@@ -751,6 +792,8 @@ class CommerceIntegrationTest {
                 old, idleTx.getId(), paidTx.getId());
         createVnPayTransaction(payingId);
 
+        nobodyPaidAtVnPay(idleTx);
+
         assertThat(orderExpiryJob.expireStaleOrders()).isEqualTo(1);
         assertThat(orderExpiryJob.expireStaleOrders()).isZero();
 
@@ -784,6 +827,7 @@ class CommerceIntegrationTest {
         jdbcTemplate.update("UPDATE orders SET created_at = ? WHERE id = ?", old, orderId);
         jdbcTemplate.update("UPDATE payment_transactions SET created_at = ? WHERE id = ?", old, tx.getId());
         assertThat(usedCount(coupon)).isEqualTo(2);
+        nobodyPaidAtVnPay(tx);
 
         assertThat(orderExpiryJob.expireStaleOrders()).isEqualTo(1);
         assertThat(usedCount(coupon)).isEqualTo(1);
@@ -793,6 +837,208 @@ class CommerceIntegrationTest {
         postVnPayIpn(signedVnPayParams(tx, "00", "00", "LATE_COUPON", null, vnPayMinorAmount(tx.getAmount())))
                 .andExpect(status().isOk());
         assertThat(usedCount(coupon)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRecordMomoPaymentFromTheReturnWhenTheIpnIsLost() throws Exception {
+        PaymentTransaction tx = createMomoTransaction(createPendingGatewayOrder("MoMo lost IPN", studentToken));
+        Long orderId = tx.getOrder().getId();
+        MomoIpnRequest processing = momoIpn(tx, 7002, "Processing.", "qr", "3001");
+        processing.setSignature(GatewaySigner.momoCallback(processing));
+        assertThat(momoReturn(processing)).contains("status=WAITING");
+        assertThat(paymentTransactionRepository.findById(tx.getId()).orElseThrow().getStatus())
+                .isEqualTo(TxStatus.PENDING);
+
+        MomoIpnRequest forged = momoIpn(tx, 0, "Successful.", "qr", "3001");
+        forged.setSignature("forged");
+        assertThat(momoReturn(forged)).contains("orderId=" + orderId + "&").contains("status=INVALID");
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
+
+        MomoIpnRequest paid = momoIpn(tx, 0, "Successful.", "qr", "3001");
+        paid.setSignature(GatewaySigner.momoCallback(paid));
+        assertThat(momoReturn(paid)).contains("orderId=" + orderId + "&").contains("status=PAID");
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(enrollmentRepository.countByUserId(student.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCloseTheAttemptWhenMomoCannotBeReached() throws Exception {
+        when(momoClient.createPayment(any(MomoCreatePaymentPayload.class)))
+                .thenThrow(new BusinessException("MoMo payment gateway request failed", HttpStatus.BAD_GATEWAY));
+        Long orderId = createPendingGatewayOrder("MoMo down", studentToken);
+
+        postJson("/api/v1/payments/momo/create", "{\"orderId\":" + orderId + "}", studentToken,
+                status().isBadGateway());
+
+        assertThat(paymentTransactionRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
+                .singleElement().extracting(PaymentTransaction::getStatus).isEqualTo(TxStatus.FAILED);
+    }
+
+    @Test
+    void shouldRecoverVnPayPaymentWhoseCallbackNeverArrived() throws Exception {
+        Long orderId = createPendingGatewayOrder("VNPay lost callback", studentToken);
+        PaymentTransaction tx = createVnPayTransaction(orderId);
+        when(vnPayClient.query(anyMap())).thenAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            Map<String, String> request = invocation.getArgument(0);
+            assertThat(request).containsEntry("vnp_Command", "querydr")
+                    .containsEntry("vnp_TxnRef", tx.getGatewayOrderId())
+                    .containsEntry("vnp_TransactionDate",
+                            objectMapper.readTree(tx.getRawRequest()).at("/vnp_CreateDate").asText())
+                    .containsEntry("vnp_SecureHash", GatewaySigner.vnPayQueryRequest(request));
+            return vnPayAnswer(tx, "00", "00");
+        });
+
+        reconciliationJob.reconcileWaitingPayments();
+        verifyNoInteractions(vnPayClient);
+
+        ageTransaction(tx, LocalDateTime.now().minusHours(1));
+        reconciliationJob.reconcileWaitingPayments();
+        reconciliationJob.reconcileWaitingPayments();
+
+        verify(vnPayClient, times(1)).query(anyMap());
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(order.getGatewayTransactionId()).isEqualTo("QUERY_TX");
+        assertThat(paymentTransactionRepository.findById(tx.getId()).orElseThrow().getStatus())
+                .isEqualTo(TxStatus.SUCCESS);
+        assertThat(enrollmentRepository.countByUserId(student.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepOrderOpenUntilTheGatewaySaysNobodyPaid() throws Exception {
+        Long orderId = createPendingGatewayOrder("VNPay undecided", studentToken);
+        PaymentTransaction tx = createVnPayTransaction(orderId);
+        LocalDateTime old = LocalDateTime.now().minusDays(3);
+        jdbcTemplate.update("UPDATE orders SET created_at = ? WHERE id = ?", old, orderId);
+        Map<String, String> unsigned = new LinkedHashMap<>(vnPayAnswer(tx, "00", "01"));
+        unsigned.put("vnp_SecureHash", "forged");
+        Map<String, String> wrongAmount = new LinkedHashMap<>(vnPayAnswer(tx, "00", "00"));
+        wrongAmount.put("vnp_Amount", "100");
+
+        // No answer, a refused query, a forged answer, a wrong amount, and money the bank took but VNPay did not book.
+        for (Map<String, String> answer : java.util.Arrays.asList(null, vnPayAnswer(tx, "94", "01"), unsigned,
+                GatewaySigner.vnPayQueryAnswer(wrongAmount), vnPayAnswer(tx, "00", "04"))) {
+            ageTransaction(tx, old);
+            when(vnPayClient.query(anyMap())).thenReturn(answer);
+            reconciliationJob.reconcileWaitingPayments();
+            assertThat(orderExpiryJob.expireStaleOrders()).isZero();
+            assertThat(paymentTransactionRepository.findById(tx.getId()).orElseThrow().getStatus())
+                    .isEqualTo(TxStatus.PENDING);
+        }
+
+        nobodyPaidAtVnPay(tx);
+        assertThat(orderExpiryJob.expireStaleOrders()).isEqualTo(1);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    @Test
+    void shouldStopWaitingForAGatewayThatNeverDecides() throws Exception {
+        Long orderId = createPendingGatewayOrder("VNPay silent", studentToken);
+        PaymentTransaction tx = createVnPayTransaction(orderId);
+        LocalDateTime old = LocalDateTime.now().minusDays(8);
+        jdbcTemplate.update("UPDATE orders SET created_at = ? WHERE id = ?", old, orderId);
+        ageTransaction(tx, old);
+
+        reconciliationJob.reconcileWaitingPayments();
+
+        verifyNoInteractions(vnPayClient);
+        assertThat(orderExpiryJob.expireStaleOrders()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldFindMomoMoneyForACancelledOrderAndOweItBack() throws Exception {
+        Long orderId = createPendingGatewayOrder("MoMo cancelled, IPN lost", studentToken);
+        PaymentTransaction tx = createMomoTransaction(orderId);
+        cancel(orderId, 200);
+        ageTransaction(tx, LocalDateTime.now().minusHours(1));
+        when(momoClient.query(any(MomoQueryPayload.class))).thenAnswer(invocation -> {
+            MomoQueryPayload payload = invocation.getArgument(0);
+            assertThat(payload.signature()).isEqualTo(GatewaySigner.momoQueryRequest(payload));
+            return momoAnswer(tx, 0);
+        });
+
+        reconciliationJob.reconcileWaitingPayments();
+
+        assertCapturedAfterClose(orderId, tx.getId(), "4001");
+        assertThat(refundRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCloseMomoAttemptOnlyOnAFinalAnswer() throws Exception {
+        Long orderId = createPendingGatewayOrder("MoMo declined", studentToken);
+        PaymentTransaction tx = createMomoTransaction(orderId);
+        for (int code : new int[] {1000, 7000, 9000, 99}) {
+            ageTransaction(tx, LocalDateTime.now().minusHours(1));
+            when(momoClient.query(any(MomoQueryPayload.class))).thenReturn(momoAnswer(tx, code));
+            reconciliationJob.reconcileWaitingPayments();
+            assertThat(paymentTransactionRepository.findById(tx.getId()).orElseThrow().getStatus())
+                    .as("code %d", code).isEqualTo(TxStatus.PENDING);
+        }
+
+        ageTransaction(tx, LocalDateTime.now().minusHours(1));
+        when(momoClient.query(any(MomoQueryPayload.class))).thenReturn(momoAnswer(tx, 1005));
+        reconciliationJob.reconcileWaitingPayments();
+
+        assertThat(paymentTransactionRepository.findById(tx.getId()).orElseThrow().getStatus())
+                .isEqualTo(TxStatus.FAILED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
+    }
+
+    private void nobodyPaidAtVnPay(PaymentTransaction tx) {
+        ageTransaction(tx, LocalDateTime.now().minusDays(3));
+        assertThat(orderExpiryJob.expireStaleOrders()).as("the gateway was not asked yet").isZero();
+        when(vnPayClient.query(anyMap())).thenReturn(vnPayAnswer(tx, "00", "01"));
+        reconciliationJob.reconcileWaitingPayments();
+    }
+
+    private void ageTransaction(PaymentTransaction tx, LocalDateTime at) {
+        jdbcTemplate.update("UPDATE payment_transactions SET created_at = ?, updated_at = ? WHERE id = ?",
+                at, at, tx.getId());
+    }
+
+    private Map<String, String> vnPayAnswer(PaymentTransaction tx, String responseCode, String transactionStatus) {
+        Map<String, String> answer = new LinkedHashMap<>();
+        answer.put("vnp_ResponseId", "answer");
+        answer.put("vnp_Command", "querydr");
+        answer.put("vnp_ResponseCode", responseCode);
+        answer.put("vnp_Message", "QueryDR");
+        answer.put("vnp_TmnCode", "TESTTMN");
+        answer.put("vnp_TxnRef", tx.getGatewayOrderId());
+        answer.put("vnp_Amount", vnPayMinorAmount(tx.getAmount()));
+        answer.put("vnp_TransactionNo", "QUERY_TX");
+        answer.put("vnp_TransactionType", "01");
+        answer.put("vnp_TransactionStatus", transactionStatus);
+        answer.put("vnp_OrderInfo", "Skillora");
+        return GatewaySigner.vnPayQueryAnswer(answer);
+    }
+
+    private MomoQueryResult momoAnswer(PaymentTransaction tx, int resultCode) {
+        return new MomoQueryResult("MOMO", "request", tx.getGatewayOrderId(), tx.getAmount().longValueExact(),
+                4001L, "qr", resultCode, "MoMo says " + resultCode, 1760000000000L);
+    }
+
+    private String momoReturn(MomoIpnRequest signed) throws Exception {
+        return mockMvc.perform(get("/api/v1/payments/momo/return").params(momoReturnParams(signed)))
+                .andReturn().getResponse().getRedirectedUrl();
+    }
+
+    private MultiValueMap<String, String> momoReturnParams(MomoIpnRequest signed) {
+        MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        objectMapper.convertValue(signed, Map.class).forEach((key, value) ->
+                params.add(key.toString(), value == null ? "" : value.toString()));
+        return params;
+    }
+
+    private PaymentTransaction createMomoTransaction(Long orderId) throws Exception {
+        when(momoClient.createPayment(any(MomoCreatePaymentPayload.class))).thenAnswer(invocation -> {
+            MomoCreatePaymentPayload payload = invocation.getArgument(0);
+            return new MomoCreatePaymentResult(payload.partnerCode(), payload.requestId(), payload.orderId(),
+                    payload.amount(), 123L, "Created.", 0, "https://pay.momo.vn/" + payload.orderId(), null);
+        });
+        Long txId = postJson("/api/v1/payments/momo/create", "{\"orderId\":" + orderId + "}",
+                studentToken, status().isCreated()).at("/data/paymentTransactionId").asLong();
+        return paymentTransactionRepository.findById(txId).orElseThrow();
     }
 
     private PaymentTransaction createVnPayTransaction(Long orderId) throws Exception {
@@ -997,7 +1243,7 @@ class CommerceIntegrationTest {
             String cardType,
             String amount
     ) {
-        return paymentService.signVnPayParamsForTest(
+        return GatewaySigner.vnPayCallback(
                 unsignedVnPayParams(tx, responseCode, transactionStatus, transactionNo, amount, cardType));
     }
 
@@ -1151,6 +1397,7 @@ class CommerceIntegrationTest {
     }
 
     private void cleanDatabase() {
+        revenueEntryRepository.deleteAll();
         refundRepository.deleteAll();
         notificationRepository.deleteAll();
         enrollmentRepository.deleteAll();

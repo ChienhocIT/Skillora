@@ -144,6 +144,11 @@ test.beforeEach(async ({ context }) => {
       return;
     }
 
+    if (url.pathname === "/api/backend/courses/me/counts") {
+      await route.fulfill({ json: { success: true, data: { [mockCourse.status]: 1 } } });
+      return;
+    }
+
     if (url.pathname === "/api/backend/courses/me") {
       await route.fulfill({
         contentType: "application/json",
@@ -761,4 +766,123 @@ test("named notification events refresh the list and reconnect after a closed st
   await expect.poll(() => streamConnections).toBeGreaterThan(1);
   await expect.poll(() => listRequests).toBeGreaterThan(1);
   await expect(page.getByText("Notification received")).toBeVisible();
+});
+
+test("a lesson cannot be saved before its text has loaded", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["INSTRUCTOR"])]);
+  const lesson = { id: 43, sectionId: 501, title: "Reading", type: "TEXT", durationSeconds: 60, orderIndex: 0, published: true };
+  const ok = (data: unknown) => ({ json: { success: true, data } });
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => { release = resolve; });
+  let saved: { content?: string } | null = null;
+  await page.route("**/api/backend/courses/101", (route) => route.fulfill(ok({ ...mockCourse, status: "DRAFT" })));
+  await page.route("**/api/backend/courses/101/sections", (route) => route.fulfill(ok([{ ...sectionsResponse[0], lessons: [lesson] }])));
+  await page.route("**/api/backend/lessons/43", async (route) => {
+    if (route.request().method() === "PUT") {
+      saved = route.request().postDataJSON();
+      return route.fulfill(ok(lesson));
+    }
+    await loaded;
+    return route.fulfill(ok({ ...lesson, content: "Keep this text" }));
+  });
+
+  await page.goto("/instructor/courses/101");
+  await page.getByText("Reading", { exact: true }).click();
+  // The API clears the text when a save arrives without it.
+  await expect(page.getByRole("button", { name: "Save lesson" })).toHaveCount(0);
+  release();
+  await expect(page.getByLabel("Lesson text")).toHaveValue("Keep this text");
+  await page.getByRole("button", { name: "Save lesson" }).click();
+  await expect.poll(() => saved?.content).toBe("Keep this text");
+});
+
+test("the server picks the position of a new section or lesson", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["INSTRUCTOR"])]);
+  const created: Array<Record<string, unknown>> = [];
+  const ok = (data: unknown) => ({ json: { success: true, data } });
+  await page.route("**/api/backend/courses/101", (route) => route.fulfill(ok({ ...mockCourse, status: "DRAFT" })));
+  for (const path of ["courses/101/sections", "sections/501/lessons"]) {
+    await page.route(`**/api/backend/${path}`, (route) => {
+      if (route.request().method() === "POST") created.push(route.request().postDataJSON());
+      return route.fulfill(ok([{ ...sectionsResponse[0], id: 501, lessons: [] }]));
+    });
+  }
+
+  await page.goto("/instructor/courses/101");
+  await page.getByLabel("New lesson").fill("After a deleted one");
+  await page.getByRole("button", { name: "Add lesson" }).click();
+  await expect.poll(() => created.length).toBe(1);
+  await page.getByLabel("New section").fill("Chapter 2");
+  await page.getByRole("button", { name: "Add section" }).click();
+  await expect.poll(() => created.length).toBe(2);
+  // Deleted items keep their number, and only the server can see them.
+  for (const body of created) expect(body).not.toHaveProperty("orderIndex");
+});
+
+test("an owned course is found however many courses the learner has", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["STUDENT"])]);
+  await page.route("**/api/backend/enrollments/me/courses/101", (route) =>
+    route.fulfill({ json: { success: true, data: { id: 900, courseId: 101, status: "ACTIVE", progressPercent: 0 } } }));
+
+  await page.goto("/courses/101");
+  await expect(page.locator('a[href="/learn/900"]').first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
+});
+
+test("instructor totals come from the server, not from the page of courses", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["INSTRUCTOR"])]);
+  const asked: Array<string | null> = [];
+  await page.route("**/api/backend/courses/me/counts", (route) => route.fulfill({ json: { success: true, data: { DRAFT: 130, PUBLISHED: 7 } } }));
+  await page.route("**/api/backend/courses/me?**", (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    asked.push(status);
+    const content = [{ ...mockCourse, status: status ?? "DRAFT" }];
+    return route.fulfill({ json: { success: true, data: { content, page: 0, size: 24, totalElements: 137, totalPages: 6, first: true, last: false } } });
+  });
+
+  await page.goto("/instructor");
+  await expect(page.getByRole("tab", { name: "All (137)" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Drafts (130)" })).toBeVisible();
+  await page.getByRole("tab", { name: "Published (7)" }).click();
+  await expect.poll(() => asked.at(-1)).toBe("PUBLISHED");
+});
+
+test("clearing the total limit of a coupon removes it", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["ADMIN"])]);
+  const coupon = { id: 9, code: "LIMITED", name: "Limited", discountType: "PERCENT", discountValue: 10, maxUses: 50, usedCount: 4, minOrderAmount: 0, active: true };
+  let saved: { maxUses?: number | null } | null = null;
+  await page.route("**/api/backend/admin/coupons**", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { success: true, data: { content: [coupon], page: 0, size: 20, totalElements: 1, totalPages: 1, first: true, last: true } } });
+    }
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: { success: true, data: { ...coupon, maxUses: null } } });
+  });
+
+  await page.goto("/admin/coupons");
+  await page.getByRole("button", { name: "Edit LIMITED" }).click();
+  await page.getByRole("dialog").getByLabel("Uses in total").fill("");
+  await page.getByRole("dialog").getByRole("button", { name: /save/i }).click();
+  await expect.poll(() => saved?.maxUses).toBe(0);
+});
+
+test("editing a coupon without a limit does not add one", async ({ context, page }) => {
+  await context.addCookies([sessionCookie(["ADMIN"])]);
+  const coupon = { id: 9, code: "FOREVER", name: "No limit", discountType: "PERCENT", discountValue: 10, maxUses: null, usedCount: 4, minOrderAmount: 0, active: true };
+  let saved: { name?: string; maxUses?: number | null } | null = null;
+  await page.route("**/api/backend/admin/coupons**", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { success: true, data: { content: [coupon], page: 0, size: 20, totalElements: 1, totalPages: 1, first: true, last: true } } });
+    }
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: { success: true, data: coupon } });
+  });
+
+  await page.goto("/admin/coupons");
+  await page.getByRole("button", { name: "Edit FOREVER" }).click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Still no limit");
+  await page.getByRole("dialog").getByRole("button", { name: /save/i }).click();
+  await expect.poll(() => saved?.name).toBe("Still no limit");
+  // 0 means no limit.
+  expect(saved!.maxUses).toBe(0);
 });

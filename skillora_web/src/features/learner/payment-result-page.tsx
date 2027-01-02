@@ -3,20 +3,19 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Clock, CreditCard } from "lucide-react";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { CreditCard } from "lucide-react";
 
+import { Mascot, type Character, type MascotMood } from "@/components/art";
 import { MarketplaceLayout } from "@/components/marketplace-layout";
-import { ErrorState, PageSkeleton } from "@/components/data-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { refundMessage } from "@/components/refund-notice";
+import { useStartPayment } from "@/hooks/use-start-payment";
 import { commerceApi } from "@/lib/api";
+import { celebrate } from "@/lib/motion";
 import { queryKeys } from "@/lib/query-keys";
-import type { Order, PaymentCreateResponse } from "@/lib/types";
+import type { Order } from "@/lib/types";
 
 const isClosed = (order: Order) => order.status === "FAILED" || order.status === "CANCELLED";
 const lateRefundOf = (order: Order) => order.refunds?.find((refund) => refund.reason === "PAID_AFTER_CLOSED");
@@ -89,97 +88,74 @@ export function PaymentResultPage() {
 
   const view = resultView(order.data, order.data ? isConfirmingLatePayment(order.data) : false);
 
-  const retry = useMutation({
-    mutationFn: (selectedGateway: "vnpay" | "momo") =>
-      commerceApi.createPayment(selectedGateway, numericOrderId!),
-    onSuccess: (payment: PaymentCreateResponse) => {
-      if (payment.payUrl) {
-        window.location.href = payment.payUrl;
-      } else {
-        toast.error("Could not generate payment URL");
-      }
-    },
-    onError: (error) => toast.error((error as Error).message),
-  });
+  const retry = useStartPayment(numericOrderId ?? 0);
+
+  // Confetti once, when the order turns out to be paid.
+  const paid = order.data?.status === "PAID";
+  React.useEffect(() => {
+    if (paid) celebrate();
+  }, [paid]);
 
   const canRetry = order.data?.status === "PENDING";
   const duplicateRefunds = order.data?.refunds?.filter((refund) => refund.reason === "DUPLICATE_PAYMENT") ?? [];
 
   return (
     <MarketplaceLayout>
-      <div className="mx-auto max-w-[600px] px-4 py-12 md:py-16">
-        <Card className="shadow-lg">
-          <CardContent className="flex flex-col items-center justify-center gap-6 p-8 text-center">
-            <div className="rounded-full border bg-muted p-4">
-              {view.tone === "success" ? (
-                <CheckCircle2 className="h-10 w-10 text-primary" />
-              ) : view.tone === "failure" ? (
-                <AlertCircle className="h-10 w-10 text-destructive" />
-              ) : (
-                <Clock className="h-10 w-10 text-muted-foreground" />
-              )}
-            </div>
-            
-            <div className="space-y-1">
-              <span className="inline-block">
-                <StatusBadge status={view.badge} />
-              </span>
-              <h1 className="text-2xl font-bold tracking-tight mt-2">
-                {view.title}
-              </h1>
-              <p className="text-sm text-muted-foreground max-w-md">
-                {view.message}
-              </p>
-              {duplicateRefunds.map((refund) => (
-                <p key={refund.id} className="text-sm max-w-md">You paid twice. {refundMessage(refund)}</p>
-              ))}
-            </div>
+      <section className="sticker mx-auto grid w-full max-w-[540px] justify-items-center gap-5 p-6 text-center sm:p-9">
+        <Mascot {...art[view.tone]} className="w-44" />
+        <div className="grid justify-items-center gap-2.5">
+          <StatusBadge status={view.badge} />
+          <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.045em] sm:text-4xl">{view.title}</h1>
+          <p className="max-w-md leading-7 text-muted-foreground">{view.message}</p>
+          {duplicateRefunds.map((refund) => (
+            <p key={refund.id} className="note text-left leading-6">You paid twice. {refundMessage(refund)}</p>
+          ))}
+        </div>
 
-            <div className="grid gap-1.5 text-xs text-muted-foreground bg-muted/30 w-full rounded-md p-3">
-              {hasValidOrderId ? <span>Order Reference: #{numericOrderId}</span> : null}
-              {gateway ? <span>Gateway: {gateway}</span> : null}
-              {code ? <span>Response Code: {code}</span> : null}
-              {order.data?.failureReason ? (
-                <span className="text-destructive mt-1 block">Reason: {order.data.failureReason}</span>
-              ) : null}
-            </div>
+        {order.isError ? (
+          <div role="alert" className="grid justify-items-center gap-3">
+            <p className="font-extrabold text-destructive">{order.error.message}</p>
+            <Button variant="outline" onClick={() => order.refetch()}>Retry</Button>
+          </div>
+        ) : null}
 
-            {order.isLoading ? <PageSkeleton rows={2} /> : null}
-            
-            {order.isError ? (
-              <ErrorState
-                message={(order.error as Error).message}
-                onRetry={() => order.refetch()}
-              />
-            ) : null}
+        {hasValidOrderId || gateway || code ? (
+          <div className="dashed-rule grid w-full gap-1 pt-5 text-sm text-muted-foreground">
+            {hasValidOrderId ? <span>Order Reference: #{numericOrderId}</span> : null}
+            {gateway ? <span>Gateway: {gateway}</span> : null}
+            {code ? <span>Response code: {code}</span> : null}
+            {order.data?.failureReason ? <span className="text-destructive">Reason: {order.data.failureReason}</span> : null}
+          </div>
+        ) : null}
 
-            {canRetry ? (
-              <div className="grid gap-2 w-full pt-2 sm:grid-cols-2">
-                <Button disabled={retry.isPending} onClick={() => retry.mutate("vnpay")}>
-                  <CreditCard className="mr-2 h-4 w-4" />
-                  Retry VNPay
-                </Button>
-                <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate("momo")}>
-                  Retry MoMo
-                </Button>
-              </div>
-            ) : null}
+        {canRetry ? (
+          <div className="grid w-full gap-3 sm:grid-cols-2">
+            <Button disabled={retry.isPending} onClick={() => retry.mutate("vnpay")}>
+              <CreditCard aria-hidden="true" /> Retry VNPay
+            </Button>
+            <Button variant="secondary" disabled={retry.isPending} onClick={() => retry.mutate("momo")}>
+              Retry MoMo
+            </Button>
+          </div>
+        ) : null}
 
-            <Separator />
-
-            <div className="flex flex-wrap gap-2 justify-center w-full">
-              {hasValidOrderId ? (
-                <Button asChild className="flex-1 min-w-[120px]">
-                  <Link href={`/orders/${numericOrderId}`}>View Order</Link>
-                </Button>
-              ) : null}
-              <Button asChild variant="outline" className="flex-1 min-w-[120px]">
-                <Link href="/dashboard">My Dashboard</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        <div className="flex w-full flex-wrap justify-center gap-3">
+          <Button asChild variant={view.tone === "success" ? "default" : "outline"} className="flex-1 basis-36">
+            <Link href="/dashboard">My Dashboard</Link>
+          </Button>
+          {hasValidOrderId ? (
+            <Button asChild variant="outline" className="flex-1 basis-36">
+              <Link href={`/orders/${numericOrderId}`}>View Order</Link>
+            </Button>
+          ) : null}
+        </div>
+      </section>
     </MarketplaceLayout>
   );
 }
+
+const art: Record<ResultView["tone"], { who: Character; mood: MascotMood }> = {
+  success: { who: "bulb", mood: "celebrating" },
+  waiting: { who: "owl", mood: "thinking" },
+  failure: { who: "owl", mood: "sad" },
+};

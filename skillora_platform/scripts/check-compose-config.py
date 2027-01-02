@@ -19,6 +19,7 @@ FIXTURE = {
     "STAGING_DB_NAME": "Skillora", "STAGING_DB_USERNAME": "test", "STAGING_DB_PASSWORD": "test-only-db",
     "MAIL_HOST": "mail.invalid", "MAIL_USERNAME": "test", "MAIL_PASSWORD": "test-only-mail",
     "PAYMENT_ENABLED": "false", "MOMO_ENDPOINT": "https://momo.invalid/create", "VNPAY_URL": "https://vnpay.invalid/pay",
+    "VNPAY_API_URL": "https://vnpay.invalid/api",
     "MOMO_PARTNER_CODE": "test-partner", "MOMO_ACCESS_KEY": "test-access", "MOMO_SECRET_KEY": "test-only-momo",
     "VNPAY_TMN_CODE": "test-terminal", "VNPAY_HASH_SECRET": "test-only-vnpay",
     "VNPAY_IPN_ALLOWED_IPS": "192.0.2.1", "MOMO_IPN_ALLOWED_IPS": "192.0.2.2",
@@ -40,7 +41,7 @@ def render(*layers):
 for layer in ("docker-compose.local.yml", "docker-compose.staging.yml", "docker-compose.prod.yml"):
     config = render(layer)
     app = config["services"]["app"]
-    for key in ("PAYMENT_ENABLED", "MOMO_ENDPOINT", "VNPAY_URL", "BUNNY_WEBHOOK_SIGNING_SECRET",
+    for key in ("PAYMENT_ENABLED", "MOMO_ENDPOINT", "VNPAY_URL", "VNPAY_API_URL", "BUNNY_WEBHOOK_SIGNING_SECRET",
                 "BUNNY_TOKEN_SECURITY_KEY", "BUNNY_PULL_ZONE_HOST"):
         assert app["environment"][key] == FIXTURE[key], f"{layer}: {key} did not reach app"
     for service in ("app", "mysql", "redis"):

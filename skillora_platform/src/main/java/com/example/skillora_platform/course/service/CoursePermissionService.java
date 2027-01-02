@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.example.skillora_platform.course.entity.Course;
+import com.example.skillora_platform.course.entity.CourseStatus;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.user.entity.Role;
@@ -50,6 +51,20 @@ public class CoursePermissionService {
         if (course.getInstructor() == null || !course.getInstructor().getId().equals(actor.getId())) {
             throw new BusinessException("Course owner or admin role is required", HttpStatus.FORBIDDEN);
         }
+    }
+
+    /**
+     * Everything a learner sees must be what an admin reviewed, so an instructor may change a course only before
+     * submitting it or after a rejection.
+     */
+    public void requireEditable(Course course, User actor) {
+        requireOwnerOrAdmin(course, actor);
+        if (isAdmin(actor) || course.getStatus() == CourseStatus.DRAFT || course.getStatus() == CourseStatus.REJECTED) {
+            return;
+        }
+        throw new BusinessException(course.getStatus() == CourseStatus.PUBLISHED
+                ? "Published courses must be changed through a course version draft"
+                : "A course in " + course.getStatus() + " status cannot be edited", HttpStatus.CONFLICT);
     }
 
     public boolean canManage(Course course, User actor) {

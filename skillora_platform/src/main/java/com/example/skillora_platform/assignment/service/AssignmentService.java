@@ -42,7 +42,7 @@ public class AssignmentService {
     public AssignmentResponse create(AssignmentCreateRequest request, String actorEmail) {
         Lesson lesson = lessonService.findActiveLesson(request.getLessonId());
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(lesson.getSection().getCourse(), actor);
+        permissionService.requireEditable(lesson.getSection().getCourse(), actor);
         validateAssignmentLesson(lesson);
 
         if (assignmentRepository.existsByLessonId(lesson.getId())) {

@@ -486,6 +486,20 @@ test.describe("6. Instructor Create Course", () => {
     // Submit review button should be visible for drafts
     await expect(page.getByRole("button", { name: /submit review/i })).toBeVisible();
   });
+
+  test("course builder is read-only while the course is under review", async ({ page }) => {
+    await setupInstructorRoutes(page);
+    await page.route("**/api/backend/courses/101", (route) =>
+      route.fulfill(json(wrap({ ...mockCourse, status: "REVIEWING" }))),
+    );
+    await page.route("**/api/backend/courses/101/sections", (route) =>
+      route.fulfill(json(wrap(mockSections))),
+    );
+
+    await page.goto("/instructor/courses/101");
+    await expect(page.getByText("Course is Locked")).toBeVisible();
+    await expect(page.getByRole("button", { name: /submit review|add section|add lesson/i })).toHaveCount(0);
+  });
 });
 
 /* ===================================================================

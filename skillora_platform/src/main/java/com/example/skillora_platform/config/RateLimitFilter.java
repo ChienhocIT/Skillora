@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -33,6 +34,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
     private final Clock clock = Clock.systemUTC();
     private final Map<String, WindowCounter> counters = new ConcurrentHashMap<>();
+    private final AtomicLong lastSweep = new AtomicLong();
 
     @Override
     protected void doFilterInternal(
@@ -55,6 +57,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private boolean allow(RateLimitRule rule, HttpServletRequest request) {
         long now = clock.millis();
         long windowMillis = properties.resolvedWindow().toMillis();
+        dropFinishedWindows(now, windowMillis);
         String key = rule.name() + ":" + clientKey(request);
         WindowCounter counter = counters.computeIfAbsent(key, ignored -> new WindowCounter(now));
         synchronized (counter) {
@@ -65,6 +68,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
             counter.count++;
             return counter.count <= rule.limit();
         }
+    }
+
+    /** Every client IP adds a counter, so finished ones are dropped once per window. */
+    private void dropFinishedWindows(long now, long windowMillis) {
+        long previous = lastSweep.get();
+        if (now - previous < windowMillis || !lastSweep.compareAndSet(previous, now)) {
+            return;
+        }
+        counters.values().removeIf(counter -> {
+            synchronized (counter) {
+                return now - counter.windowStartedAt >= windowMillis;
+            }
+        });
     }
 
     private RateLimitRule ruleFor(HttpServletRequest request) {

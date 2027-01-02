@@ -1,4 +1,4 @@
-import { AdminCoursesPage } from "@/features/admin/admin-pages";
+import { AdminCoursesPage } from "@/features/admin/courses-page";
 
 export default function AdminCoursesRoutePage() {
   return <AdminCoursesPage />;

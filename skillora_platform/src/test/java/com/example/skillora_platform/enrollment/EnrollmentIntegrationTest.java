@@ -3,6 +3,9 @@ package com.example.skillora_platform.enrollment;
 import java.util.HashSet;
 import java.util.Set;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,6 +33,7 @@ import com.example.skillora_platform.course.repository.LessonResourceRepository;
 import com.example.skillora_platform.course.repository.LessonVideoRepository;
 import com.example.skillora_platform.course.repository.SectionRepository;
 import com.example.skillora_platform.course.service.BunnyStreamClient;
+import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
 import com.example.skillora_platform.enrollment.repository.CourseCertificateRepository;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
 import com.example.skillora_platform.enrollment.repository.LessonProgressRepository;
@@ -47,8 +52,10 @@ import com.example.skillora_platform.user.repository.EmailVerificationTokenRepos
 import com.example.skillora_platform.user.repository.UserRepository;
 import com.example.skillora_platform.user.service.JwtService;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -71,6 +78,7 @@ class EnrollmentIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private EntityManagerFactory entityManagerFactory;
     @Autowired private JwtService jwtService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private RoleRepository roleRepository;
@@ -161,6 +169,33 @@ class EnrollmentIntegrationTest {
         mockMvc.perform(post("/api/v1/courses/{id}/enroll", freeCourseId)
                         .header("Authorization", bearer(instructorToken)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldFindOneEnrollmentWithoutTheList() throws Exception {
+        Long courseId = createPublishedFreeCourse("Owned Course");
+        String byCourse = "/api/v1/enrollments/me/courses/" + courseId;
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+
+        Long enrollmentId = postJson("/api/v1/courses/%d/enroll".formatted(courseId), "", studentToken,
+                status().isCreated()).at("/data/id").asLong();
+        String byId = "/api/v1/enrollments/" + enrollmentId;
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(studentToken)))
+                .andExpect(jsonPath("$.data.id").value(enrollmentId));
+        mockMvc.perform(get(byId).header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.courseId").value(courseId));
+
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(otherStudentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+        mockMvc.perform(get(byId).header("Authorization", bearer(otherStudentToken)))
+                .andExpect(status().isForbidden());
+
+        var enrollment = enrollmentRepository.findById(enrollmentId).orElseThrow();
+        enrollment.setStatus(EnrollmentStatus.REFUNDED);
+        enrollmentRepository.save(enrollment);
+        mockMvc.perform(get(byCourse).header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @Test
@@ -282,6 +317,7 @@ class EnrollmentIntegrationTest {
         Long publishedSectionId = createSection(courseId, "Published Module", instructorToken);
         Long hiddenLessonId = createLesson(
                 publishedSectionId, "Hidden Lesson", "TEXT", 300, false, false, instructorToken);
+        createLesson(publishedSectionId, "Visible Lesson", "TEXT", 300, false, instructorToken);
         Long hiddenSectionId = createSection(courseId, "Hidden Module", false, instructorToken);
         Long lessonInHiddenSectionId = createLesson(
                 hiddenSectionId, "Lesson In Hidden Section", "TEXT", 300, false, true, instructorToken);
@@ -310,7 +346,111 @@ class EnrollmentIntegrationTest {
                 .andExpect(jsonPath("$.data.recentEnrollments", hasSize(1)));
     }
 
+    @Test
+    void shouldNotRunMoreQueriesForLongerCourses() throws Exception {
+        Long courseId = createPublishedFreeCourse("Long Course");
+        Long sectionId = sectionRepository.findByCourseIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(courseId)
+                .get(0).getId();
+        Long enrollmentId = postJson("/api/v1/courses/%d/enroll".formatted(courseId), "", studentToken,
+                status().isCreated()).at("/data/id").asLong();
+        String sections = "/api/v1/courses/%d/sections".formatted(courseId);
+        String progress = "/api/v1/enrollments/%d/progress".formatted(enrollmentId);
+        long sectionQueries = queriesFor(sections);
+        long progressQueries = queriesFor(progress);
+
+        for (int i = 0; i < 5; i++) {
+            createLesson(sectionId, "Video " + i, "VIDEO", 60, false, adminToken);
+            Long other = createSection(courseId, "Section " + i, adminToken);
+            createLesson(other, "Quiz " + i, "QUIZ", 60, false, adminToken);
+        }
+
+        assertThat(queriesFor(sections)).isEqualTo(sectionQueries);
+        assertThat(queriesFor(progress)).isEqualTo(progressQueries);
+    }
+
+    private long queriesFor(String path) throws Exception {
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        try {
+            mockMvc.perform(get(path).header("Authorization", bearer(studentToken))).andExpect(status().isOk());
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    @Test
+    void shouldKeepArchivedCourseOpenOnlyToItsLearners() throws Exception {
+        Long courseId = createCourse("Archived Course", createCategory("Archive", adminToken), 0, instructorToken);
+        Long sectionId = createSection(courseId, "Module", instructorToken);
+        Long lessonId = createLesson(sectionId, "Private", "TEXT", 60, false, instructorToken);
+        Long previewId = createLesson(sectionId, "Preview", "TEXT", 60, true, instructorToken);
+        publishCourse(courseId, instructorToken);
+        Long enrollmentId = enroll(courseId, studentToken);
+
+        // Only an admin may take a course away from people who already have it.
+        expect(delete("/api/v1/courses/{id}", courseId), instructorToken, 409);
+        expect(patch("/api/v1/courses/{id}/archive", courseId), instructorToken, 200);
+
+        expect(get("/api/v1/courses/{id}", courseId), studentToken, 200);
+        expect(get("/api/v1/courses/{id}/sections", courseId), studentToken, 200);
+        expect(get("/api/v1/lessons/{id}", lessonId), studentToken, 200);
+        expect(patch("/api/v1/enrollments/{id}/lessons/{lid}/progress", enrollmentId, lessonId)
+                .contentType(MediaType.APPLICATION_JSON).content("{ \"completed\": true }"), studentToken, 200);
+
+        expect(get("/api/v1/courses/{id}", courseId), otherStudentToken, 403);
+        expect(get("/api/v1/courses/{id}/sections", courseId), otherStudentToken, 404);
+        expect(get("/api/v1/lessons/{id}", previewId), otherStudentToken, 403);
+        expect(post("/api/v1/courses/{id}/enroll", courseId), otherStudentToken, 400);
+        mockMvc.perform(get("/api/v1/courses/{id}/sections", courseId)).andExpect(status().isNotFound());
+        expect(delete("/api/v1/lessons/{id}", lessonId), instructorToken, 409);
+
+        // An admin can put it back on sale.
+        expect(patch("/api/v1/courses/{id}/publish", courseId), instructorToken, 409);
+        expect(patch("/api/v1/admin/courses/{id}/approve", courseId), adminToken, 200);
+        expect(post("/api/v1/courses/{id}/enroll", courseId), otherStudentToken, 201);
+
+        expect(delete("/api/v1/courses/{id}", courseId), adminToken, 204);
+        expect(get("/api/v1/lessons/{id}", lessonId), studentToken, 403);
+    }
+
+    @Test
+    void shouldLetCompletedLearnerFinishLessonAddedLater() throws Exception {
+        Long courseId = createCourse("Growing Course", createCategory("Growth", adminToken), 0, instructorToken);
+        Long sectionId = createSection(courseId, "Module", instructorToken);
+        Long firstId = createLesson(sectionId, "First", "TEXT", 60, false, instructorToken);
+        publishCourse(courseId, instructorToken);
+        Long enrollmentId = enroll(courseId, studentToken);
+        complete(enrollmentId, firstId);
+        String code = certificateCode(enrollmentId);
+
+        Long secondId = createLesson(sectionId, "Second", "TEXT", 60, false, adminToken);
+        Long thirdId = createLesson(sectionId, "Third", "TEXT", 60, false, adminToken);
+        complete(enrollmentId, secondId);
+        expect(get("/api/v1/enrollments/{id}/certificate", enrollmentId), studentToken, 400);
+        complete(enrollmentId, thirdId);
+        assertThat(certificateCode(enrollmentId)).isEqualTo(code);
+    }
+
     // ==================== Helpers ====================
+
+    private String expect(MockHttpServletRequestBuilder request, String accessToken, int expected) throws Exception {
+        return mockMvc.perform(request.header("Authorization", bearer(accessToken)))
+                .andExpect(status().is(expected))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private void complete(Long enrollmentId, Long lessonId) throws Exception {
+        expect(patch("/api/v1/enrollments/{id}/lessons/{lid}/progress", enrollmentId, lessonId)
+                .contentType(MediaType.APPLICATION_JSON).content("{ \"completed\": true }"), studentToken, 200);
+    }
+
+    private String certificateCode(Long enrollmentId) throws Exception {
+        return objectMapper.readTree(expect(
+                get("/api/v1/enrollments/{id}/certificate", enrollmentId), studentToken, 200))
+                .at("/data/certificateCode").asText();
+    }
 
     private Long createPublishedFreeCourse(String title) throws Exception {
         Long categoryId = createCategory("General", adminToken);

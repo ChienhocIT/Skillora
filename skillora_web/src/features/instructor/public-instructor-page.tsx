@@ -1,16 +1,17 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Globe, MapPin, PlayCircle, UserRound } from "lucide-react";
+import { BadgeCheck, Globe, MapPin, PlayCircle } from "lucide-react";
 
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
+import { Doodle } from "@/components/art";
+import { ErrorState, PageSkeleton } from "@/components/data-state";
 import { MarketplaceLayout } from "@/components/marketplace-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { UserAvatar } from "@/components/user-avatar";
 import { publicInstructorApi } from "@/lib/api";
+import { externalUrl } from "@/lib/safe-url";
 
 export function PublicInstructorPage({ instructorId }: { instructorId: number }) {
   const instructor = useQuery({
@@ -18,102 +19,67 @@ export function PublicInstructorPage({ instructorId }: { instructorId: number })
     queryFn: () => publicInstructorApi.get(instructorId),
     enabled: Number.isFinite(instructorId),
   });
-
   const profile = instructor.data;
-  const displayName = profile?.fullName ?? "Skillora Instructor";
+  const name = profile?.fullName ?? "Skillora Instructor";
+  const headline = profile?.title ?? profile?.headline;
+  const website = externalUrl(profile?.website);
+  const introVideo = externalUrl(profile?.introVideoUrl);
 
   return (
     <MarketplaceLayout>
-      <div className="mx-auto max-w-[1100px] px-4 py-8 md:px-6">
-        {instructor.isLoading ? <PageSkeleton rows={4} /> : null}
-        {instructor.isError ? (
-          <ErrorState
-            message={(instructor.error as Error).message}
-            onRetry={() => instructor.refetch()}
-          />
-        ) : null}
-        {profile ? (
-          <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-            <Card>
-              <CardContent className="flex flex-col items-center gap-4 p-6 text-center">
-                {profile.avatarUrl ? (
-                  <Image
-                    src={profile.avatarUrl}
-                    alt={displayName}
-                    width={128}
-                    height={128}
-                    priority
-                    className="h-32 w-32 rounded-[var(--radius-panel)] border object-cover"
-                  />
-                ) : (
-                  <div className="flex h-32 w-32 items-center justify-center rounded-[var(--radius-panel)] border bg-primary/10 text-primary">
-                    <UserRound className="h-12 w-12" />
-                  </div>
-                )}
-                <div className="space-y-1">
-                  <h1 className="text-xl font-bold">{displayName}</h1>
-                  {profile.title ?? profile.headline ? (
-                    <p className="text-sm text-muted-foreground">{profile.title ?? profile.headline}</p>
-                  ) : null}
-                  {profile.verified ? <Badge>Verified instructor</Badge> : null}
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="space-y-6">
-              <Card>
-                <CardContent className="space-y-4 p-6">
-                  <div>
-                    <h2 className="text-lg font-semibold">About</h2>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
-                      {profile.bio || profile.expertise || "This instructor has not added a bio yet."}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
-                    {profile.location ? (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-4 w-4" />
-                        {profile.location}
-                      </span>
-                    ) : null}
-                    {profile.website ? (
-                      <a
-                        href={profile.website}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                      >
-                        <Globe className="h-4 w-4" />
-                        Website
-                      </a>
-                    ) : null}
-                    {profile.introVideoUrl ? (
-                      <a
-                        href={profile.introVideoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                      >
-                        <PlayCircle className="h-4 w-4" />
-                        Intro video
-                      </a>
-                    ) : null}
-                  </div>
-                </CardContent>
-              </Card>
-              <EmptyState
-                title="Keep exploring"
-                message="Discover more subjects and published courses in the Skillora catalog."
-                action={
+      {instructor.isLoading ? <PageSkeleton rows={4} /> : null}
+      {instructor.isError ? <ErrorState message={instructor.error.message} onRetry={() => instructor.refetch()} /> : null}
+      {profile ? (
+        <>
+          <section className="sticker sticker-lilac relative grid items-center gap-8 overflow-hidden px-6 py-9 sm:grid-cols-[auto_1fr] sm:px-10">
+            <Doodle kind="spark" color="#ffd23f" className="absolute top-6 right-8 w-9 max-sm:hidden" />
+            <UserAvatar name={name} src={profile.avatarUrl} className="size-36 animate-stick text-5xl sm:size-44" />
+            <div className="min-w-0">
+              {profile.verified ? (
+                <Badge variant="mint" className="-rotate-2">
+                  <BadgeCheck aria-hidden="true" /> Verified instructor
+                </Badge>
+              ) : null}
+              <h1 className="mt-3 text-4xl leading-tight font-extrabold tracking-[-0.05em] [overflow-wrap:anywhere] sm:text-5xl">{name}</h1>
+              {headline ? <p className="mt-2 text-lg leading-7">{headline}</p> : null}
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                {introVideo ? (
                   <Button asChild>
-                    <Link href="/">Browse catalog</Link>
+                    <a href={introVideo} target="_blank" rel="noopener noreferrer">
+                      <PlayCircle aria-hidden="true" /> Watch the intro
+                    </a>
                   </Button>
-                }
-              />
+                ) : null}
+                {website ? (
+                  <Button asChild variant="outline">
+                    <a href={website} target="_blank" rel="noopener noreferrer">
+                      <Globe aria-hidden="true" /> Website
+                    </a>
+                  </Button>
+                ) : null}
+                {profile.location ? (
+                  <span className="flex items-center gap-2 font-medium">
+                    <MapPin aria-hidden="true" className="size-5" /> {profile.location}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          </section>
+          <section className="max-w-[72ch]">
+            <h2 className="text-2xl font-extrabold">About</h2>
+            <p className="mt-3 text-base leading-8 whitespace-pre-wrap">{profile.bio || profile.expertise || "This instructor has not written a bio yet."}</p>
+            {profile.bio && profile.expertise ? (
+              <>
+                <h2 className="mt-8 text-2xl font-extrabold">Teaches</h2>
+                <p className="mt-3 text-base leading-8">{profile.expertise}</p>
+              </>
+            ) : null}
+            <Button asChild variant="outline" className="mt-8">
+              <Link href="/#courses">Browse all courses</Link>
+            </Button>
+          </section>
+        </>
+      ) : null}
     </MarketplaceLayout>
   );
 }

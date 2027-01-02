@@ -1,5 +1,6 @@
 package com.example.skillora_platform.enrollment.repository;
 
+import java.util.Collection;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -17,6 +18,8 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 
     boolean existsByUserIdAndCourseIdAndStatusNot(Long userId, Long courseId, EnrollmentStatus status);
 
+    boolean existsByCourseIdAndStatusIn(Long courseId, Collection<EnrollmentStatus> statuses);
+
     Optional<Enrollment> findByUserIdAndCourseId(Long userId, Long courseId);
 
     Page<Enrollment> findByUserIdAndStatusOrderByEnrolledAtDesc(
@@ -32,8 +35,6 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     long countByUserIdAndStatusNot(Long userId, EnrollmentStatus status);
 
     long countByStatus(EnrollmentStatus status);
-
-    long countByCourseIdAndStatus(Long courseId, EnrollmentStatus status);
 
     @Query("SELECT e FROM Enrollment e WHERE e.user.id = :userId AND e.course.id = :courseId AND e.status = :status")
     Optional<Enrollment> findByUserIdAndCourseIdAndStatus(

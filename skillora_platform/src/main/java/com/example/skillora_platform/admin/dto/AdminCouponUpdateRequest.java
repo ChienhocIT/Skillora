@@ -24,6 +24,8 @@ public class AdminCouponUpdateRequest {
     @DecimalMin(value = "0.01", message = "Discount value must be greater than 0")
     private BigDecimal discountValue;
 
+    /** Null leaves the limit unchanged; 0 removes it. */
+    @Min(value = 0, message = "Max uses must be non-negative")
     private Integer maxUses;
 
     /** Null leaves the limit unchanged; 0 removes it. */

@@ -33,6 +33,9 @@ skillora:
       secret: skillora-test-secret-key-at-least-32-bytes-long
   rate-limit:
     enabled: false
+  payout:
+    # Tests run the job themselves; a scheduled run would add ledger lines in the middle of another test.
+    interval: PT24H
 
 logging:
   level:

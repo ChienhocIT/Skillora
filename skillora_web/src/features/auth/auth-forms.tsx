@@ -9,25 +9,28 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { Field } from "@/components/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, authApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { internalPath } from "@/lib/safe-url";
 import type { AuthResponse } from "@/lib/types";
 
+const email = z.string().email("Enter an email address, like name@example.com");
+
 const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
+  email,
+  password: z.string().min(1, "Enter your password"),
 });
 
 const registerSchema = z
   .object({
     fullName: z.string().min(2, "Full name is required"),
-    email: z.string().email(),
+    email,
     password: z.string().min(8, "Use at least 8 characters"),
     role: z.enum(["STUDENT", "INSTRUCTOR"]),
     instructorTitle: z.string().optional(),
@@ -39,7 +42,7 @@ const registerSchema = z
   });
 
 const forgotSchema = z.object({
-  email: z.string().email(),
+  email,
 });
 
 const resetSchema = z.object({
@@ -84,30 +87,24 @@ export function LoginForm({ next }: { next?: string }) {
     onSuccess: (auth) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.me });
       toast.success("Welcome back");
-      router.push(next || roleHome(auth));
+      router.push(internalPath(next) ?? roleHome(auth));
     },
   });
 
   return (
-    <form method="post" className="space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-      <fieldset disabled={!ready} className="space-y-4">
+    <form method="post" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+      <fieldset disabled={!ready} className="grid gap-5">
       {mutation.isError ? <Alert variant="destructive"><AlertDescription>{errorMessage(mutation.error)}</AlertDescription></Alert> : null}
-      <div className="grid gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" type="email" autoComplete="email" {...form.register("email")} />
-        {form.formState.errors.email ? <p className="text-sm text-destructive">{form.formState.errors.email.message}</p> : null}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
-        <Input id="password" type="password" autoComplete="current-password" {...form.register("password")} />
-        {form.formState.errors.password ? <p className="text-sm text-destructive">{form.formState.errors.password.message}</p> : null}
-      </div>
-      <div className="flex items-center justify-between text-sm">
-        <Link href="/forgot-password" className="text-primary hover:underline">
-          Forgot password
-        </Link>
-      </div>
-      <Button type="submit" className="w-full" disabled={!ready || mutation.isPending}>
+      <Field label="Email" error={form.formState.errors.email?.message}>
+        {(control) => <Input {...control} type="email" autoComplete="email" {...form.register("email")} />}
+      </Field>
+      <Field label="Password" error={form.formState.errors.password?.message}>
+        {(control) => <Input {...control} type="password" autoComplete="current-password" {...form.register("password")} />}
+      </Field>
+      <Button asChild variant="link" size="sm" className="w-fit px-0">
+        <Link href="/forgot-password">Forgot password</Link>
+      </Button>
+      <Button type="submit" size="lg" className="w-full" disabled={!ready || mutation.isPending}>
         {mutation.isPending ? "Signing in" : "Sign in"}
       </Button>
       </fieldset>
@@ -142,47 +139,40 @@ export function RegisterForm() {
   });
 
   return (
-    <form method="post" className="space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-      <fieldset disabled={!ready} className="space-y-4">
+    <form method="post" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+      <fieldset disabled={!ready} className="grid gap-5">
       {mutation.isError ? <Alert variant="destructive"><AlertDescription>{errorMessage(mutation.error)}</AlertDescription></Alert> : null}
-      <div className="grid gap-2">
-        <Label htmlFor="fullName">Full name</Label>
-        <Input id="fullName" autoComplete="name" {...form.register("fullName")} />
-        {form.formState.errors.fullName ? <p className="text-sm text-destructive">{form.formState.errors.fullName.message}</p> : null}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" type="email" autoComplete="email" {...form.register("email")} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
-        <Input id="password" type="password" autoComplete="new-password" {...form.register("password")} />
-        {form.formState.errors.password ? <p className="text-sm text-destructive">{form.formState.errors.password.message}</p> : null}
-      </div>
-      <div className="grid gap-2">
-        <Label>Role</Label>
-        <Select value={role} onValueChange={(value) => form.setValue("role", value as "STUDENT" | "INSTRUCTOR")}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="STUDENT">Learner</SelectItem>
-            <SelectItem value="INSTRUCTOR">Instructor</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <Field label="Full name" error={form.formState.errors.fullName?.message}>
+        {(control) => <Input {...control} autoComplete="name" {...form.register("fullName")} />}
+      </Field>
+      <Field label="Email" error={form.formState.errors.email?.message}>
+        {(control) => <Input {...control} type="email" autoComplete="email" {...form.register("email")} />}
+      </Field>
+      <Field label="Password" error={form.formState.errors.password?.message}>
+        {(control) => <Input {...control} type="password" autoComplete="new-password" {...form.register("password")} />}
+      </Field>
+      <Field label="Join as" error={form.formState.errors.role?.message}>
+        {(control) => (
+          <Select value={role} onValueChange={(value) => form.setValue("role", value as "STUDENT" | "INSTRUCTOR")}>
+            <SelectTrigger {...control} className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="STUDENT">Learner: take courses</SelectItem>
+              <SelectItem value="INSTRUCTOR">Instructor: create and sell courses</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
       {role === "INSTRUCTOR" ? (
         <>
-          <div className="grid gap-2">
-            <Label htmlFor="instructorTitle">Instructor title</Label>
-            <Input id="instructorTitle" {...form.register("instructorTitle")} />
-            {form.formState.errors.instructorTitle ? <p className="text-sm text-destructive">{form.formState.errors.instructorTitle.message}</p> : null}
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="instructorExpertise">Expertise</Label>
-            <Textarea id="instructorExpertise" rows={3} {...form.register("instructorExpertise")} />
-          </div>
+          <Field label="Instructor title" error={form.formState.errors.instructorTitle?.message}>
+            {(control) => <Input {...control} {...form.register("instructorTitle")} />}
+          </Field>
+          <Field label="Expertise" error={form.formState.errors.instructorExpertise?.message}>
+            {(control) => <Textarea {...control} rows={3} {...form.register("instructorExpertise")} />}
+          </Field>
         </>
       ) : null}
-      <Button type="submit" className="w-full" disabled={!ready || mutation.isPending}>
+      <Button type="submit" size="lg" className="w-full" disabled={!ready || mutation.isPending}>
         {mutation.isPending ? "Creating account" : "Create account"}
       </Button>
       </fieldset>
@@ -206,22 +196,21 @@ export function ForgotPasswordForm() {
   });
 
   return (
-    <form method="post" className="space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-      <fieldset disabled={!ready} className="space-y-4">
+    <form method="post" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+      <fieldset disabled={!ready} className="grid gap-5">
       {mutation.isError ? <Alert variant="destructive"><AlertDescription>{errorMessage(mutation.error)}</AlertDescription></Alert> : null}
       {mutation.isSuccess ? (
         <Alert>
           <AlertDescription>
-            If the email exists, the reset link has been issued.
+            If this email has an account, a reset link is on its way.
             {resetToken ? <span className="mt-2 block break-all font-mono text-xs">Dev token: {resetToken}</span> : null}
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" type="email" autoComplete="email" {...form.register("email")} />
-      </div>
-      <Button type="submit" className="w-full" disabled={!ready || mutation.isPending}>
+      <Field label="Email" error={form.formState.errors.email?.message}>
+        {(control) => <Input {...control} type="email" autoComplete="email" {...form.register("email")} />}
+      </Field>
+      <Button type="submit" size="lg" className="w-full" disabled={!ready || mutation.isPending}>
         {mutation.isPending ? "Sending" : "Send reset link"}
       </Button>
       </fieldset>
@@ -245,18 +234,16 @@ export function ResetPasswordForm({ token }: { token?: string }) {
   });
 
   return (
-    <form method="post" className="space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-      <fieldset disabled={!ready} className="space-y-4">
+    <form method="post" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+      <fieldset disabled={!ready} className="grid gap-5">
       {mutation.isError ? <Alert variant="destructive"><AlertDescription>{errorMessage(mutation.error)}</AlertDescription></Alert> : null}
-      <div className="grid gap-2">
-        <Label htmlFor="token">Reset token</Label>
-        <Input id="token" autoComplete="one-time-code" {...form.register("token")} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="password">New password</Label>
-        <Input id="password" type="password" autoComplete="new-password" {...form.register("password")} />
-      </div>
-      <Button type="submit" className="w-full" disabled={!ready || mutation.isPending}>
+      <Field label="Reset token" error={form.formState.errors.token?.message}>
+        {(control) => <Input {...control} autoComplete="one-time-code" {...form.register("token")} />}
+      </Field>
+      <Field label="New password" error={form.formState.errors.password?.message}>
+        {(control) => <Input {...control} type="password" autoComplete="new-password" {...form.register("password")} />}
+      </Field>
+      <Button type="submit" size="lg" className="w-full" disabled={!ready || mutation.isPending}>
         {mutation.isPending ? "Resetting" : "Reset password"}
       </Button>
       </fieldset>

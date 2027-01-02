@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.view.RedirectView;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import com.example.skillora_platform.commerce.dto.MomoIpnRequest;
 import com.example.skillora_platform.commerce.dto.PaymentCreateRequest;
@@ -26,7 +25,6 @@ import com.example.skillora_platform.commerce.dto.VnPayIpnResponse;
 import com.example.skillora_platform.commerce.service.PaymentService;
 import com.example.skillora_platform.common.ApiResponse;
 import com.example.skillora_platform.common.Constants;
-import com.example.skillora_platform.config.PaymentProperties;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,7 +34,6 @@ import lombok.RequiredArgsConstructor;
 public class PaymentController {
 
     private final PaymentService paymentService;
-    private final PaymentProperties paymentProperties;
 
     @PostMapping("/vnpay/create")
     @PreAuthorize("hasRole('STUDENT')")
@@ -85,14 +82,7 @@ public class PaymentController {
 
     @GetMapping("/momo/return")
     public RedirectView momoReturn(@RequestParam Map<String, String> params) {
-        String redirectUrl = UriComponentsBuilder.fromUriString(paymentProperties.resolvedResultUrl())
-                .queryParam("gateway", "MOMO")
-                .queryParam("orderId", paymentService.findMomoOrderId(params.get("orderId")))
-                .queryParam("status", "0".equals(params.get("resultCode")) ? "PAID" : "FAILED")
-                .queryParam("code", params.get("resultCode"))
-                .build()
-                .toUriString();
-        return new RedirectView(redirectUrl);
+        return paymentService.handleMomoReturn(params);
     }
 
     private String clientIp(HttpServletRequest request) {

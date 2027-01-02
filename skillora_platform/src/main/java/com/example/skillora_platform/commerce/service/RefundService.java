@@ -41,6 +41,7 @@ import com.example.skillora_platform.enrollment.service.EnrollmentAccessService;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.notification.event.RefundUpdatedEvent;
+import com.example.skillora_platform.payout.service.RevenueLedger;
 import com.example.skillora_platform.user.entity.User;
 
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,7 @@ public class RefundService {
     private final RefundLedger refundLedger;
     private final RefundPolicyService refundPolicyService;
     private final EnrollmentAccessService enrollmentAccessService;
+    private final RevenueLedger revenueLedger;
     private final CoursePermissionService permissionService;
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher eventPublisher;
@@ -120,6 +122,7 @@ public class RefundService {
                 .decidedAt(LocalDateTime.now())
                 .build());
         enrollmentAccessService.revokeForRefund(order.getUser().getId(), item);
+        revenueLedger.recordRefund(item);
         audit(refund, "CREATE_REFUND", null, adminEmail, ipAddress);
         return toAdminResponse(refund);
     }
@@ -131,6 +134,7 @@ public class RefundService {
         refund.setStatus(RefundStatus.APPROVED);
         recordDecision(refund, adminEmail);
         enrollmentAccessService.revokeForRefund(refund.getOrder().getUser().getId(), refund.getOrderItem());
+        revenueLedger.recordRefund(refund.getOrderItem());
         return finish(refund, "APPROVE_REFUND", RefundStatus.REQUESTED, adminEmail, ipAddress);
     }
 

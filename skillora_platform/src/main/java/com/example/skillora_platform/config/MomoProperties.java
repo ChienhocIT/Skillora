@@ -25,6 +25,11 @@ public record MomoProperties(
         return endpoint;
     }
 
+    /** MoMo serves both calls side by side: .../api/create and .../api/query. */
+    public String queryEndpoint() {
+        return resolvedEndpoint().replaceFirst("/create/?$", "/query");
+    }
+
     public String resolvedRequestType() {
         if (requestType == null || requestType.isBlank()) {
             return DEFAULT_REQUEST_TYPE;

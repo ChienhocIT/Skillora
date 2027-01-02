@@ -54,6 +54,12 @@ notification is cross-cutting and listens to domain events.
 - Payment support classes: `PaymentSignatureUtils`, `MomoClient`, `DefaultMomoClient`, `MomoCreatePaymentPayload`, `MomoCreatePaymentResult`
 - Controllers: `WishlistController`, `CartController`, `CouponController`, `OrderController`, `PaymentController`
 
+### payout
+- Tables: `revenue_entries`, `instructor_payouts`
+- Key entities: `RevenueEntry`, `InstructorPayout`
+- Key services: `RevenueLedger` (called by commerce inside the paid and refund transactions), `PayoutJob`, `PayoutClosingService`, `PayoutService`, `InstructorEarningsService`
+- Rules and provisional rates: `docs/IMPLEMENTATION_P10.md`
+
 ### review
 - Tables: `reviews`, `review_likes`
 - Key entities: `Review`, `ReviewLike`, `ReviewLikeId`, `ReviewStatus`
@@ -73,8 +79,8 @@ notification is cross-cutting and listens to domain events.
 
 ### admin
 - Tables: `course_stats`, `audit_logs`
-- Key entities: `CourseStats`, `AuditLog`
-- Key services: `AdminDashboardService`, `AdminUserService`, `AdminCourseService`, `AdminCouponService`, `AdminAuditLogService`, `AuditLogService`, `CourseStatsService`
+- Key entities: `AuditLog`
+- Key services: `AdminDashboardService`, `AdminUserService`, `AdminCourseService`, `AdminCouponService`, `AdminAuditLogService`, `AuditLogService`
 - `AdminAuditLogService` maps audit actor fields inside a read-only transaction to avoid lazy-loading failures.
 
 ## Cross-Cutting Packages

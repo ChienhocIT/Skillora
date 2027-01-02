@@ -18,6 +18,7 @@ import com.example.skillora_platform.commerce.entity.RefundReason;
 import com.example.skillora_platform.commerce.entity.RefundStatus;
 import com.example.skillora_platform.commerce.repository.RefundRepository;
 import com.example.skillora_platform.notification.event.RefundUpdatedEvent;
+import com.example.skillora_platform.payout.service.RevenueLedger;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 public class RefundLedger {
 
     private final RefundRepository refundRepository;
+    private final RevenueLedger revenueLedger;
     private final ApplicationEventPublisher eventPublisher;
 
     /** Policy always returns money the order could not accept, so no decision is left: it is owed at once. */
@@ -52,6 +54,7 @@ public class RefundLedger {
         open(forItem(item, transaction, RefundReason.DUPLICATE_PAYMENT, RefundStatus.APPROVED)
                 .decidedAt(LocalDateTime.now())
                 .build());
+        revenueLedger.recordRefund(item);
     }
 
     Refund.RefundBuilder forItem(

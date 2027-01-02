@@ -2,6 +2,8 @@ package com.example.skillora_platform.course.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,8 +17,10 @@ import com.example.skillora_platform.course.entity.Course;
 import com.example.skillora_platform.course.entity.CourseStatus;
 import com.example.skillora_platform.course.entity.Lesson;
 import com.example.skillora_platform.course.entity.Section;
+import com.example.skillora_platform.course.repository.LessonAssessment;
 import com.example.skillora_platform.course.repository.LessonRepository;
 import com.example.skillora_platform.course.repository.SectionRepository;
+import com.example.skillora_platform.enrollment.service.LearningAccessService;
 import com.example.skillora_platform.exception.BusinessException;
 import com.example.skillora_platform.exception.ResourceNotFoundException;
 import com.example.skillora_platform.assignment.repository.AssignmentRepository;
@@ -32,6 +36,7 @@ public class SectionService {
     private final CourseService courseService;
     private final CoursePermissionService permissionService;
     private final CourseTotalsService courseTotalsService;
+    private final LearningAccessService learningAccessService;
     private final SectionRepository sectionRepository;
     private final LessonRepository lessonRepository;
     private final QuizRepository quizRepository;
@@ -41,23 +46,25 @@ public class SectionService {
     public List<SectionResponse> listByCourse(Long courseId, String actorEmail) {
         Course course = courseService.findActiveCourse(courseId);
         boolean manageAccess = hasManageAccess(course, actorEmail);
-        if (!manageAccess && course.getStatus() != CourseStatus.PUBLISHED) {
+        if (!manageAccess && course.getStatus() != CourseStatus.PUBLISHED && !keepsArchivedCourse(course, actorEmail)) {
             throw new ResourceNotFoundException("Course not found with id: " + courseId);
         }
 
-        return sectionRepository.findByCourseIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(courseId).stream()
+        List<Section> sections = sectionRepository
+                .findByCourseIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(courseId).stream()
                 .filter(section -> manageAccess || section.isPublished())
-                .map(section -> toResponse(section, manageAccess))
                 .toList();
+        return toResponses(sections, manageAccess);
     }
 
     @Transactional
     public SectionResponse create(Long courseId, SectionCreateRequest request, String actorEmail) {
         Course course = courseService.findActiveCourse(courseId);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(course, actor);
-        requireVersionFlowForPublishedCourse(course, actor);
-        int orderIndex = defaultInt(request.getOrderIndex());
+        permissionService.requireEditable(course, actor);
+        int orderIndex = request.getOrderIndex() == null
+                ? sectionRepository.nextOrderIndex(courseId)
+                : request.getOrderIndex();
         ensureUniqueOrder(courseId, orderIndex, null);
 
         Section section = Section.builder()
@@ -67,31 +74,29 @@ public class SectionService {
                 .orderIndex(orderIndex)
                 .published(request.getPublished() == null || request.getPublished())
                 .build();
-        return toResponse(sectionRepository.save(section), true);
+        return toResponses(List.of(sectionRepository.save(section)), true).get(0);
     }
 
     @Transactional
     public SectionResponse update(Long id, SectionUpdateRequest request, String actorEmail) {
         Section section = findActiveSection(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(section.getCourse(), actor);
-        requireVersionFlowForPublishedCourse(section.getCourse(), actor);
-        int orderIndex = defaultInt(request.getOrderIndex());
+        permissionService.requireEditable(section.getCourse(), actor);
+        int orderIndex = request.getOrderIndex() == null ? section.getOrderIndex() : request.getOrderIndex();
         ensureUniqueOrder(section.getCourse().getId(), orderIndex, id);
 
         section.setTitle(request.getTitle().trim());
         section.setDescription(trimToNull(request.getDescription()));
         section.setOrderIndex(orderIndex);
         section.setPublished(request.getPublished() == null || request.getPublished());
-        return toResponse(sectionRepository.save(section), true);
+        return toResponses(List.of(sectionRepository.save(section)), true).get(0);
     }
 
     @Transactional
     public void delete(Long id, String actorEmail) {
         Section section = findActiveSection(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(section.getCourse(), actor);
-        requireVersionFlowForPublishedCourse(section.getCourse(), actor);
+        permissionService.requireEditable(section.getCourse(), actor);
 
         LocalDateTime now = LocalDateTime.now();
         section.setDeletedAt(now);
@@ -107,6 +112,11 @@ public class SectionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Section not found with id: " + id));
     }
 
+    private boolean keepsArchivedCourse(Course course, String actorEmail) {
+        return actorEmail != null && !actorEmail.isBlank()
+                && learningAccessService.keepsArchivedCourse(permissionService.requireActor(actorEmail), course);
+    }
+
     private boolean hasManageAccess(Course course, String actorEmail) {
         if (actorEmail == null || actorEmail.isBlank()) {
             return false;
@@ -119,14 +129,6 @@ public class SectionService {
         }
     }
 
-    private void requireVersionFlowForPublishedCourse(Course course, User actor) {
-        if (course.getStatus() == CourseStatus.PUBLISHED && !permissionService.isAdmin(actor)) {
-            throw new BusinessException(
-                    "Published courses must be changed through a course version draft",
-                    HttpStatus.CONFLICT);
-        }
-    }
-
     private void ensureUniqueOrder(Long courseId, int orderIndex, Long currentId) {
         boolean exists = currentId == null
                 ? sectionRepository.existsByCourseIdAndOrderIndex(courseId, orderIndex)
@@ -136,12 +138,30 @@ public class SectionService {
         }
     }
 
-    private SectionResponse toResponse(Section section, boolean includeUnpublishedLessons) {
-        List<LessonSummaryResponse> lessons = lessonRepository
-                .findBySectionIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(section.getId()).stream()
+    /** Loads the lessons of all sections together, so the number of queries does not grow with the course. */
+    private List<SectionResponse> toResponses(List<Section> sections, boolean includeUnpublishedLessons) {
+        List<Lesson> lessons = lessonRepository
+                .findActiveWithVideoBySectionIds(sections.stream().map(Section::getId).toList()).stream()
                 .filter(lesson -> includeUnpublishedLessons || lesson.isPublished())
-                .map(this::toLessonSummary)
                 .toList();
+        List<Long> lessonIds = lessons.stream().map(Lesson::getId).toList();
+        Map<Long, Long> quizIds = byLesson(quizRepository.findIdsByLessonIds(lessonIds));
+        Map<Long, Long> assignmentIds = byLesson(assignmentRepository.findIdsByLessonIds(lessonIds));
+        Map<Long, List<LessonSummaryResponse>> lessonsBySection = lessons.stream().collect(Collectors.groupingBy(
+                lesson -> lesson.getSection().getId(),
+                Collectors.mapping(lesson -> toLessonSummary(
+                        lesson, quizIds.get(lesson.getId()), assignmentIds.get(lesson.getId())), Collectors.toList())));
+        return sections.stream()
+                .map(section -> toResponse(section, lessonsBySection.getOrDefault(section.getId(), List.of())))
+                .toList();
+    }
+
+    private Map<Long, Long> byLesson(List<LessonAssessment> assessments) {
+        return assessments.stream()
+                .collect(Collectors.toMap(LessonAssessment::getLessonId, LessonAssessment::getAssessmentId));
+    }
+
+    private SectionResponse toResponse(Section section, List<LessonSummaryResponse> lessons) {
         return SectionResponse.builder()
                 .id(section.getId())
                 .courseId(section.getCourse().getId())
@@ -156,12 +176,12 @@ public class SectionService {
                 .build();
     }
 
-    private LessonSummaryResponse toLessonSummary(Lesson lesson) {
+    private LessonSummaryResponse toLessonSummary(Lesson lesson, Long quizId, Long assignmentId) {
         return LessonSummaryResponse.builder()
                 .id(lesson.getId())
                 .sectionId(lesson.getSection().getId())
-                .quizId(quizId(lesson.getId()))
-                .assignmentId(assignmentId(lesson.getId()))
+                .quizId(quizId)
+                .assignmentId(assignmentId)
                 .title(lesson.getTitle())
                 .slug(lesson.getSlug())
                 .type(lesson.getType())
@@ -172,22 +192,6 @@ public class SectionService {
                 .hasVideo(lesson.getVideo() != null)
                 .videoStatus(lesson.getVideo() == null ? null : lesson.getVideo().getStatus())
                 .build();
-    }
-
-    private Long quizId(Long lessonId) {
-        return quizRepository.findByLessonId(lessonId)
-                .map(quiz -> quiz.getId())
-                .orElse(null);
-    }
-
-    private Long assignmentId(Long lessonId) {
-        return assignmentRepository.findByLessonId(lessonId)
-                .map(assignment -> assignment.getId())
-                .orElse(null);
-    }
-
-    private int defaultInt(Integer value) {
-        return value == null ? 0 : value;
     }
 
     private String trimToNull(String value) {

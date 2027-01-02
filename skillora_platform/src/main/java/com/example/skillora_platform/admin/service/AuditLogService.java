@@ -1,8 +1,12 @@
 package com.example.skillora_platform.admin.service;
 
+import java.util.Map;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.skillora_platform.admin.entity.AuditLog;
 import com.example.skillora_platform.admin.repository.AuditLogRepository;
 import com.example.skillora_platform.user.entity.User;
@@ -18,6 +22,16 @@ public class AuditLogService {
 
     private final AuditLogRepository auditLogRepository;
     private final UserRepository userRepository;
+    private final ObjectMapper objectMapper;
+
+    /** The audit columns are MySQL JSON, which rejects text that is not valid JSON. */
+    public String toJson(Map<String, ?> values) {
+        try {
+            return objectMapper.writeValueAsString(values);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Audit values must be serializable", ex);
+        }
+    }
 
     /**
      * Creates an audit log entry for an admin action.

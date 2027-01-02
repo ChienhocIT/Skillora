@@ -3,147 +3,127 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, FolderOpen, GraduationCap, Info, Plus, Star } from "lucide-react";
+import { Plus, UserRound } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
+import { StarRating } from "@/components/course-card";
+import { CourseThumbnail } from "@/components/course-thumbnail";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
 import { MetricCard } from "@/components/metric-card";
 import { PageHeader } from "@/components/page-header";
+import { Pager } from "@/components/pager";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InstructorStatusNotice } from "@/features/instructor/instructor-status-notice";
 import { instructorApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
+const filters = [
+  ["ALL", "All"],
+  ["DRAFT", "Drafts"],
+  ["REVIEWING", "In review"],
+  ["PUBLISHED", "Published"],
+  ["REJECTED", "Needs changes"],
+] as const;
+
 export function InstructorHomePage() {
-  const [activeTab, setActiveTab] = React.useState("ALL");
-
+  const [status, setStatus] = React.useState<string>("ALL");
+  const [page, setPage] = React.useState(0);
   const courses = useQuery({
-    queryKey: queryKeys.instructorCourses(),
-    queryFn: () => instructorApi.myCourses({ page: 0, size: 100 }),
+    queryKey: queryKeys.instructorCourses({ status, page }),
+    queryFn: () => instructorApi.myCourses({ status: status === "ALL" ? undefined : status, page, size: 24 }),
   });
-
-  const list = React.useMemo(() => courses.data?.content ?? [], [courses.data?.content]);
-
-  // Filtered lists
-  const filtered = React.useMemo(() => {
-    if (activeTab === "ALL") return list;
-    return list.filter((c) => c.status === activeTab);
-  }, [list, activeTab]);
-
-  // Metric stats
-  const total = list.length;
-  const published = list.filter((c) => c.status === "PUBLISHED").length;
-  const reviewing = list.filter((c) => c.status === "REVIEWING").length;
+  const counts = useQuery({ queryKey: queryKeys.instructorCourseCounts, queryFn: instructorApi.myCourseCounts });
+  const total = Object.values(counts.data ?? {}).reduce((sum, value) => sum + value, 0);
+  const count = (value: string) => (value === "ALL" ? total : (counts.data?.[value] ?? 0));
+  const list = courses.data?.content ?? [];
+  const failed = counts.isError ? counts : courses.isError ? courses : null;
 
   return (
     <AppShell>
       <PageHeader
-        title="Instructor Workspace"
-        description="Create, structure, and publish courses for Skillora learners."
+        title="Instructor workspace"
+        description="Write courses, send them for review and see how learners rate them."
         actions={
           <Button asChild>
             <Link href="/instructor/courses/new">
-              <Plus className="mr-2 h-4 w-4" />
-              New Course
+              <Plus aria-hidden="true" /> New course
             </Link>
           </Button>
         }
       />
-
       <InstructorStatusNotice />
 
-      {courses.isLoading ? <PageSkeleton rows={4} /> : null}
-      {courses.isError ? (
-        <ErrorState
-          message={(courses.error as Error).message}
-          onRetry={() => courses.refetch()}
+      {counts.isLoading ? <PageSkeleton rows={4} /> : null}
+      {failed ? <ErrorState message={failed.error?.message} onRetry={() => failed.refetch()} /> : null}
+      {counts.isSuccess && !total ? (
+        <EmptyState
+          who="pencil"
+          mood="happy"
+          title="Your first course starts here"
+          message="Give it a title, then add lessons one by one. Nobody sees it until you publish."
+          action={
+            <Button asChild>
+              <Link href="/instructor/courses/new">Start a course</Link>
+            </Button>
+          }
         />
       ) : null}
 
-      {courses.isSuccess ? (
-        <div className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-3">
-            <MetricCard title="Total courses" value={total} detail="Drafts, reviews, and live courses" icon={FolderOpen} />
-            <MetricCard title="Published" value={published} detail="Visible in the public catalog" icon={GraduationCap} />
-            <MetricCard title="Pending review" value={reviewing} detail="Waiting for admin moderation" icon={BookOpen} />
+      {total ? (
+        <>
+          <div className="grid grid-cols-3 gap-3 sm:gap-5">
+            <MetricCard title="Courses" value={total} badge="pencil" />
+            <MetricCard title="Published" value={count("PUBLISHED")} badge="sun" />
+            <MetricCard title="In review" value={count("REVIEWING")} badge="mail" />
           </div>
-
-          {total === 0 ? (
-            <EmptyState
-              title="No courses created yet"
-              message="Create a new draft course and construct its curriculum content."
-              action={
-                <Button asChild>
-                  <Link href="/instructor/courses/new">Create Course</Link>
-                </Button>
-              }
-            />
-          ) : (
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-              <TabsList className="flex flex-wrap h-auto gap-1">
-                <TabsTrigger value="ALL">All ({list.length})</TabsTrigger>
-                <TabsTrigger value="DRAFT">Drafts ({list.filter((c) => c.status === "DRAFT").length})</TabsTrigger>
-                <TabsTrigger value="REVIEWING">Reviewing ({list.filter((c) => c.status === "REVIEWING").length})</TabsTrigger>
-                <TabsTrigger value="PUBLISHED">Published ({list.filter((c) => c.status === "PUBLISHED").length})</TabsTrigger>
-                <TabsTrigger value="REJECTED">Rejected ({list.filter((c) => c.status === "REJECTED").length})</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value={activeTab} className="space-y-4">
-                {filtered.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    No courses match this status filter.
-                  </p>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {filtered.map((course) => (
-                      <Card key={course.id} className="flex flex-col justify-between overflow-hidden">
-                        <CardContent className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-                          <div className="space-y-2">
-                            <div className="flex justify-between items-start gap-2">
-                              <h4 className="font-semibold text-sm sm:text-base line-clamp-2">
-                                {course.title}
-                              </h4>
-                              <StatusBadge status={course.status} />
-                            </div>
-                            <p className="text-xs text-muted-foreground line-clamp-2">
-                              {course.subtitle ?? "No subtitle added yet."}
-                            </p>
-                            {(course as Record<string, unknown>).rejectReason && course.status === "REJECTED" ? (
-                              <div className="rounded bg-destructive/5 text-destructive border p-2 text-xs flex gap-1.5 items-start mt-1">
-                                <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                                <span className="line-clamp-2">Reason: {String((course as Record<string, unknown>).rejectReason)}</span>
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
-                            <span className="flex items-center gap-1">
-                              <Star className="h-3.5 w-3.5 text-primary fill-current" />
-                              {course.avgRating ?? "New"}
-                            </span>
-                            <span>{course.totalEnrollments ?? 0} Enrolled</span>
-                          </div>
-                        </CardContent>
-                        <div className="bg-muted/30 border-t p-3">
-                          <Button asChild className="w-full" size="sm">
-                            <Link href={`/instructor/courses/${course.id}`}>
-                              {course.status === "DRAFT" || course.status === "REJECTED"
-                                ? "Edit Builder"
-                                : "View Details"}
-                            </Link>
-                          </Button>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </TabsContent>
-            </Tabs>
-          )}
-        </div>
+          <Tabs
+            value={status}
+            onValueChange={(value) => {
+              setStatus(value);
+              setPage(0);
+            }}
+            className="gap-6"
+          >
+            <TabsList>
+              {filters.map(([value, label]) => (
+                <TabsTrigger key={value} value={value}>
+                  {label} ({count(value)})
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <TabsContent value={status}>
+              {courses.isLoading ? <PageSkeleton rows={2} /> : null}
+              {courses.isSuccess && !list.length ? <p className="py-6 text-muted-foreground">No courses here right now.</p> : null}
+              <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {list.map((course) => (
+                  <article key={course.id} className="course-card sticker relative flex flex-col">
+                    <div className="relative aspect-2/1 overflow-hidden rounded-t-[19px] border-b-2 border-stroke">
+                      <CourseThumbnail src={course.thumbnailUrl} title={course.title} sizes="(min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw" className="course-card-image" />
+                      <StatusBadge status={course.status} className="absolute top-3 left-3 -rotate-3" />
+                    </div>
+                    <div className="flex flex-1 flex-col gap-3 p-5">
+                      <h2 className="line-clamp-2 text-lg leading-snug font-extrabold">
+                        <Link href={`/instructor/courses/${course.id}`} className="after:absolute after:inset-0 after:rounded-[inherit]">
+                          {course.title}
+                        </Link>
+                      </h2>
+                      {course.subtitle ? <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">{course.subtitle}</p> : null}
+                      <div className="dashed-rule mt-auto flex items-center justify-between gap-3 pt-3 text-[13px]">
+                        <StarRating rating={course.avgRating} count={course.totalReviews} />
+                        <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                          <UserRound aria-hidden="true" className="size-4" /> {(course.totalEnrollments ?? 0).toLocaleString("en-US")} learners
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </TabsContent>
+          </Tabs>
+          {courses.data ? <Pager page={courses.data} onPageChange={setPage} /> : null}
+        </>
       ) : null}
     </AppShell>
   );

@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.ResultMatcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.skillora_platform.support.AuditJson;
 import com.example.skillora_platform.admin.repository.AuditLogRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentRepository;
 import com.example.skillora_platform.assignment.repository.AssignmentSubmissionRepository;
@@ -133,7 +134,7 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldCreateAssignmentAndEnforceOwnershipAndLessonType() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Assignment Ownership Course", "ASSIGNMENT");
+        CourseSetup setup = createCourseWithLesson("Assignment Ownership Course", "ASSIGNMENT");
         JsonNode assignment = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated());
         Long assignmentId = assignment.at("/data/id").asLong();
 
@@ -155,14 +156,14 @@ class AssignmentIntegrationTest {
                         .content(assignmentJson(setup.lessonId(), "Duplicate Assignment", 7)))
                 .andExpect(status().isConflict());
 
-        CourseSetup textSetup = createPublishedCourseWithLesson("Text Lesson Course", "TEXT");
+        CourseSetup textSetup = createCourseWithLesson("Text Lesson Course", "TEXT");
         mockMvc.perform(post("/api/v1/assignments")
                         .header("Authorization", bearer(instructorToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(assignmentJson(textSetup.lessonId(), "Invalid Assignment", 7)))
                 .andExpect(status().isBadRequest());
 
-        CourseSetup adminSetup = createPublishedCourseWithLesson("Admin Assignment Course", "ASSIGNMENT");
+        CourseSetup adminSetup = createCourseWithLesson("Admin Assignment Course", "ASSIGNMENT");
         mockMvc.perform(post("/api/v1/assignments")
                         .header("Authorization", bearer(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -176,11 +177,39 @@ class AssignmentIntegrationTest {
                 .andExpect(jsonPath("$.data.lessonId").value(setup.lessonId()));
     }
 
+    /** CompletionPolicyMySqlTest repeats this on MySQL, whose JSON audit columns reject invalid JSON; H2 does not. */
+    @Test
+    void shouldLockCourseDuringReviewAndReopenItAfterRejection() throws Exception {
+        CourseSetup setup = createCourseWithLesson("Reviewed Course", "ASSIGNMENT");
+        mockMvc.perform(patch("/api/v1/courses/{id}/publish", setup.courseId())
+                        .header("Authorization", bearer(instructorToken)))
+                .andExpect(status().isConflict());
+        createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated());
+        mockMvc.perform(patch("/api/v1/courses/{id}/publish", setup.courseId())
+                        .header("Authorization", bearer(instructorToken)))
+                .andExpect(status().isOk());
+        Long sectionId = lessonRepository.findById(setup.lessonId()).orElseThrow().getSection().getId();
+        String lesson = """
+                { "title": "Swapped after submit", "type": "TEXT", "content": "Unreviewed", "orderIndex": 5 }
+                """;
+        postJson("/api/v1/sections/%d/lessons".formatted(sectionId), lesson, instructorToken, status().isConflict());
+
+        String reason = "Bài \"3\" bị mờ\nXem lại C:\\video";
+        mockMvc.perform(patch("/api/v1/admin/courses/{id}/reject", setup.courseId())
+                        .header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("reason", reason))))
+                .andExpect(status().isOk());
+        assertThat(AuditJson.newValues(objectMapper, auditLogRepository.findAll(), "REJECT_COURSE")
+                .at("/rejectReason").asText()).isEqualTo(reason);
+
+        postJson("/api/v1/sections/%d/lessons".formatted(sectionId), lesson, instructorToken, status().isCreated());
+    }
+
     @Test
     void shouldGetAssignmentForEnrolledStudentAndDenyNonEnrolledAccess() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Assignment Access Course", "ASSIGNMENT");
-        JsonNode assignment = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated());
-        Long assignmentId = assignment.at("/data/id").asLong();
+        CourseSetup setup = createCourseWithLesson("Assignment Access Course", "ASSIGNMENT");
+        Long assignmentId = createAssignmentAndPublish(setup, 7);
 
         mockMvc.perform(get("/api/v1/assignments/{id}", assignmentId)
                         .header("Authorization", bearer(otherStudentToken)))
@@ -203,10 +232,9 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldDenyEnrolledStudentAccessToAssignmentOnUnpublishedLesson() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson(
+        CourseSetup setup = createCourseWithLesson(
                 "Hidden Assignment Course", "ASSIGNMENT", false);
-        JsonNode assignment = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated());
-        Long assignmentId = assignment.at("/data/id").asLong();
+        Long assignmentId = createAssignmentAndPublish(setup, 7);
         enroll(setup.courseId(), studentToken);
 
         mockMvc.perform(get("/api/v1/assignments/{id}", assignmentId)
@@ -221,9 +249,8 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldSubmitValidateDuplicateAndAllowLateSubmission() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Assignment Submit Course", "ASSIGNMENT");
-        JsonNode assignment = createAssignment(setup.lessonId(), 0, instructorToken, status().isCreated());
-        Long assignmentId = assignment.at("/data/id").asLong();
+        CourseSetup setup = createCourseWithLesson("Assignment Submit Course", "ASSIGNMENT");
+        Long assignmentId = createAssignmentAndPublish(setup, 0);
 
         mockMvc.perform(post("/api/v1/assignments/{id}/submit", assignmentId)
                         .header("Authorization", bearer(otherStudentToken))
@@ -272,9 +299,8 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldReturnAndAllowResubmissionOnlyWhenReturned() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Assignment Return Course", "ASSIGNMENT");
-        JsonNode assignment = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated());
-        Long assignmentId = assignment.at("/data/id").asLong();
+        CourseSetup setup = createCourseWithLesson("Assignment Return Course", "ASSIGNMENT");
+        Long assignmentId = createAssignmentAndPublish(setup, 7);
         enroll(setup.courseId(), studentToken);
         JsonNode submission = submitAssignment(assignmentId, "First answer", studentToken, status().isCreated());
         Long submissionId = submission.at("/data/id").asLong();
@@ -307,9 +333,8 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldGradeSubmissionAndCompleteAssignmentLessonProgress() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Assignment Grading Course", "ASSIGNMENT");
-        JsonNode assignment = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated());
-        Long assignmentId = assignment.at("/data/id").asLong();
+        CourseSetup setup = createCourseWithLesson("Assignment Grading Course", "ASSIGNMENT");
+        Long assignmentId = createAssignmentAndPublish(setup, 7);
         Long enrollmentId = enroll(setup.courseId(), studentToken);
         JsonNode submission = submitAssignment(assignmentId, "Grade me", studentToken, status().isCreated());
         Long submissionId = submission.at("/data/id").asLong();
@@ -358,8 +383,8 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldRequireExplicitPassAndRecheckCertificateAfterRegrading() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Pass decision course", "ASSIGNMENT");
-        Long assignmentId = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated()).at("/data/id").asLong();
+        CourseSetup setup = createCourseWithLesson("Pass decision course", "ASSIGNMENT");
+        Long assignmentId = createAssignmentAndPublish(setup, 7);
         Long enrollmentId = enroll(setup.courseId(), studentToken);
         mockMvc.perform(patch("/api/v1/enrollments/{id}/lessons/{lid}/progress", enrollmentId, setup.lessonId())
                         .header("Authorization", bearer(studentToken)).contentType(MediaType.APPLICATION_JSON)
@@ -387,8 +412,8 @@ class AssignmentIntegrationTest {
 
     @Test
     void shouldRejectLegacyUnconfirmedGradeAndRevokedCertificate() throws Exception {
-        CourseSetup setup = createPublishedCourseWithLesson("Legacy decision course", "ASSIGNMENT");
-        Long assignmentId = createAssignment(setup.lessonId(), 7, instructorToken, status().isCreated()).at("/data/id").asLong();
+        CourseSetup setup = createCourseWithLesson("Legacy decision course", "ASSIGNMENT");
+        Long assignmentId = createAssignmentAndPublish(setup, 7);
         Long enrollmentId = enroll(setup.courseId(), studentToken);
         Long submissionId = submitAssignment(assignmentId, "Legacy grade", studentToken, status().isCreated())
                 .at("/data/id").asLong();
@@ -447,11 +472,12 @@ class AssignmentIntegrationTest {
         return objectMapper.readTree(body);
     }
 
-    private CourseSetup createPublishedCourseWithLesson(String title, String lessonType) throws Exception {
-        return createPublishedCourseWithLesson(title, lessonType, true);
+    private CourseSetup createCourseWithLesson(String title, String lessonType) throws Exception {
+        return createCourseWithLesson(title, lessonType, true);
     }
 
-    private CourseSetup createPublishedCourseWithLesson(
+    /** A draft course; it can be published once its assignment lesson has an assignment. */
+    private CourseSetup createCourseWithLesson(
             String title,
             String lessonType,
             boolean lessonPublished
@@ -460,8 +486,17 @@ class AssignmentIntegrationTest {
         Long courseId = createCourse(title, categoryId, instructorToken);
         Long sectionId = createSection(courseId, "Assignment Section", instructorToken);
         Long lessonId = createLesson(sectionId, "Assignment Lesson", lessonType, lessonPublished, instructorToken);
-        publishCourse(courseId, instructorToken);
+        if (!lessonPublished) {
+            createLesson(sectionId, "Visible Lesson", "TEXT", instructorToken);
+        }
         return new CourseSetup(courseId, lessonId);
+    }
+
+    private Long createAssignmentAndPublish(CourseSetup setup, int dueDays) throws Exception {
+        Long assignmentId = createAssignment(setup.lessonId(), dueDays, instructorToken, status().isCreated())
+                .at("/data/id").asLong();
+        publishCourse(setup.courseId(), instructorToken);
+        return assignmentId;
     }
 
     private JsonNode createAssignment(

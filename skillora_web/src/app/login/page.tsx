@@ -12,13 +12,13 @@ export default async function LoginPage({
   const params = await searchParams;
 
   return (
-    <AuthCard
+    <AuthCard who="pencil" greeting="Good to see you again."
       title="Sign in"
       description="Access your courses, teaching workspace, or admin review queue."
       footer={
         <>
           New to Skillora?{" "}
-          <Link href="/register" className="text-primary hover:underline">
+          <Link href="/register" className="font-extrabold text-foreground underline decoration-gold decoration-[3px] underline-offset-4">
             Create an account
           </Link>
         </>

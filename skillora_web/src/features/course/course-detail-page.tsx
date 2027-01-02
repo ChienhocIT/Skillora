@@ -2,44 +2,28 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CourseThumbnail } from "@/components/course-thumbnail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Award,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  Heart,
-  Infinity,
-  Play,
-  ShoppingCart,
-  ThumbsUp,
-  Users,
-  Calendar,
-  Globe,
-} from "lucide-react";
+import { Award, BookOpen, Check, ChevronDown, Clock, Globe, Heart, Lock, Play, ShoppingCart, ThumbsUp, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AskAiButton } from "@/components/ask-ai-button";
 import { StarRating } from "@/components/course-card";
-import { MarketplaceLayout } from "@/components/marketplace-layout";
+import { CourseThumbnail } from "@/components/course-thumbnail";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/data-state";
-import { ReviewForm } from "@/features/course/review-form";
+import { MarketplaceLayout } from "@/components/marketplace-layout";
+import { Pager } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UserAvatar } from "@/components/user-avatar";
+import { ReviewForm } from "@/features/course/review-form";
+import { useWishlist } from "@/hooks/use-wishlist";
 import { authApi, commerceApi, courseApi, emptyPage, learnerApi, reviewApi } from "@/lib/api";
-import { formatDuration, formatMoney, formatRating } from "@/lib/format";
+import { formatDate, formatDuration, formatLevel, formatMoney } from "@/lib/format";
+import { celebrate, flyToCart } from "@/lib/motion";
 import { queryKeys } from "@/lib/query-keys";
 import type { Review, Section } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
   const queryClient = useQueryClient();
@@ -72,16 +56,27 @@ export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
     retry: false,
   });
 
-  const enrollmentsQuery = useQuery({
-    queryKey: queryKeys.enrollments("me", { page: 0, size: 100 }),
-    queryFn: () => learnerApi.enrollments({ page: 0, size: 100 }),
-    enabled: Boolean(user),
+  const enrollmentQuery = useQuery({
+    queryKey: queryKeys.courseEnrollment(courseId),
+    queryFn: () => learnerApi.courseEnrollment(courseId!),
+    enabled: Boolean(user && courseId),
     retry: false,
   });
 
-  const myEnrollment = enrollmentsQuery.data?.content.find(
-    (e) => e.courseId === courseId && (e.status === "ACTIVE" || e.status === "COMPLETED"),
-  );
+  const wishlist = useWishlist();
+  const enrollment = enrollmentQuery.data;
+  const myEnrollment = enrollment?.status === "ACTIVE" || enrollment?.status === "COMPLETED" ? enrollment : undefined;
+
+  // The list below shows one page. Look for this learner's own review separately, among the newest 100.
+  const ownReviewQuery = useQuery({
+    queryKey: ["own-review", courseId, user?.id],
+    queryFn: async () => {
+      const page = await courseApi.getReviews({ courseId, page: 0, size: 100 });
+      return page.content.find((review) => review.userId === user!.id) ?? null;
+    },
+    enabled: Boolean(courseId && user && myEnrollment),
+    retry: false,
+  });
 
   const addCart = useMutation({
     mutationFn: () => commerceApi.addToCart(courseId!),
@@ -92,18 +87,13 @@ export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
     onError: (error) => toast.error((error as Error).message),
   });
 
-  const addWishlist = useMutation({
-    mutationFn: () => commerceApi.addToWishlist(courseId!),
-    onSuccess: () => toast.success("Course saved to wishlist"),
-    onError: (error) => toast.error((error as Error).message),
-  });
-
   const enrollFree = useMutation({
     mutationFn: () => learnerApi.enroll(courseId!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.enrollmentsRoot });
       queryClient.invalidateQueries({ queryKey: queryKeys.learningDashboard });
-      toast.success("Enrollment confirmed");
+      celebrate();
+      toast.success("You are in. Start with the first lesson.");
     },
     onError: (error) => toast.error((error as Error).message),
   });
@@ -120,13 +110,7 @@ export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
   if (courseQuery.isLoading) {
     return (
       <MarketplaceLayout>
-        <div className="mx-auto max-w-[1400px] px-4 py-8 md:px-6">
-          <div className="space-y-4">
-            <Skeleton className="h-48 w-full rounded-[var(--radius-card)]" />
-            <Skeleton className="h-8 w-2/3" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-        </div>
+        <PageSkeleton rows={4} />
       </MarketplaceLayout>
     );
   }
@@ -134,12 +118,7 @@ export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
   if (courseQuery.isError || !courseQuery.data) {
     return (
       <MarketplaceLayout>
-        <div className="mx-auto max-w-[1400px] px-4 py-8 md:px-6">
-          <ErrorState
-            message={(courseQuery.error as Error)?.message}
-            onRetry={() => courseQuery.refetch()}
-          />
-        </div>
+        <ErrorState message={courseQuery.error?.message} onRetry={() => courseQuery.refetch()} />
       </MarketplaceLayout>
     );
   }
@@ -150,490 +129,309 @@ export function CourseDetailPage({ idOrSlug }: { idOrSlug: string }) {
   const price = course.discountPrice ?? course.price;
   const isFree = !price || Number(price) <= 0;
   const isStudent = user?.roles?.includes("STUDENT");
+  const isOwner = Boolean(user && course.instructorId === user.id);
+  const saved = wishlist.has(course.id);
   const totalLessons = sections.reduce((sum, s) => sum + (s.lessons?.length ?? 0), 0);
-  const existingReview = reviews.content.find((review) => review.userId === user?.id) ?? null;
+  const existingReview = ownReviewQuery.data ?? null;
+
+  const priceTag = (
+    <p className="flex flex-wrap items-baseline gap-x-3">
+      <span className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.055em] tabular-nums">{formatMoney(price, course.currency)}</span>
+      {course.discountPrice ? <s className="text-sm text-muted-foreground">{formatMoney(course.price, course.currency)}</s> : null}
+    </p>
+  );
+
+  const mainAction = myEnrollment ? (
+    <Button asChild size="lg">
+      <Link href={`/learn/${myEnrollment.id}`}>
+        <Play aria-hidden="true" /> Go to course
+      </Link>
+    </Button>
+  ) : isStudent ? (
+    isFree ? (
+      <Button size="lg" onClick={() => enrollFree.mutate()} disabled={enrollFree.isPending}>
+        Enroll for free
+      </Button>
+    ) : (
+      <Button
+        size="lg"
+        disabled={addCart.isPending}
+        onClick={(event) => {
+          const button = event.currentTarget;
+          addCart.mutate(undefined, { onSuccess: () => flyToCart(button) });
+        }}
+      >
+        <ShoppingCart aria-hidden="true" /> Add to cart
+      </Button>
+    )
+  ) : isOwner ? (
+    <Button asChild size="lg">
+      <Link href={`/instructor/courses/${course.id}`}>Edit this course</Link>
+    </Button>
+  ) : user ? (
+    <p className="text-sm font-medium text-muted-foreground">Sign in with a learner account to take this course.</p>
+  ) : (
+    <Button asChild size="lg">
+      <Link href={`/login?next=${encodeURIComponent(`/courses/${idOrSlug}`)}`}>Sign in to enroll</Link>
+    </Button>
+  );
 
   return (
     <MarketplaceLayout>
-      <section className="course-intro border-b">
-        <div className="mx-auto max-w-[1400px] px-4 py-8 md:px-6 lg:px-10 md:py-10">
-          <nav aria-label="Breadcrumb" className="mb-5 text-sm text-muted-foreground"><Link href="/" className="font-semibold text-primary hover:underline">All courses</Link> / {course.categories?.[0]?.name ?? "Course details"}</nav>
-          <div className="max-w-3xl space-y-5">
-            <div className="flex flex-wrap gap-2">
-              {course.level ? (
-                <Badge variant="secondary" className="bg-accent text-primary border-0 font-semibold px-2.5 py-0.5 text-sm">
-                  {course.level.replace("_", " ")}
-                </Badge>
-              ) : null}
-              {course.categories?.map((cat) => (
-                <Badge key={cat.id} variant="secondary" className="bg-background text-foreground border-0 font-semibold px-2.5 py-0.5 text-sm">
-                  {cat.name}
-                </Badge>
-              ))}
-            </div>
-            
-            <h1 className="text-3xl font-bold tracking-tight md:text-4xl leading-[1.1] text-balance">
-              {course.title}
-            </h1>
-            
-            {course.subtitle ? (
-              <p className="text-base text-muted-foreground md:text-lg max-w-3xl leading-relaxed font-medium">
-                {course.subtitle}
-              </p>
-            ) : null}
-            
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-              <StarRating rating={course.avgRating} count={course.totalReviews} />
-              
-              <span className="flex items-center gap-1.5">
-                <Users className="h-4 w-4 text-primary" />
-                <span className="font-semibold text-foreground">{(course.totalEnrollments ?? 0).toLocaleString()}</span> students
-              </span>
-              
-              <span className="flex items-center gap-1.5">
-                <BookOpen className="h-4 w-4 text-primary" />
-                <span className="font-semibold text-foreground">{totalLessons}</span> lessons
-              </span>
-              
-              <span className="flex items-center gap-1.5">
-                <Clock className="h-4 w-4 text-primary" />
-                <span className="font-semibold text-foreground">{formatDuration(course.totalDurationSeconds)}</span>
-              </span>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground pt-1">
-              {course.instructorName ? (
-                <p>
-                  Created by{" "}
-                  {course.instructorId ? (
-                    <Link href={`/instructors/${course.instructorId}`} className="underline text-primary font-semibold hover:text-primary">
-                      {course.instructorName}
-                    </Link>
-                  ) : (
-                    <span className="underline text-primary font-semibold">{course.instructorName}</span>
-                  )}
-                </p>
-              ) : null}
-              
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" />
-                Updated {course.updatedAt ? new Date(course.updatedAt).toLocaleDateString() : "recently"}
-              </span>
+      <nav aria-label="Breadcrumb" className="-mb-2 text-sm font-medium text-muted-foreground">
+        <Link href="/" className="font-extrabold text-foreground underline decoration-gold decoration-[3px] underline-offset-4">
+          All courses
+        </Link>
+        <span aria-hidden="true" className="mx-2.5">/</span>
+        {course.categories?.[0]?.name ?? "Course"}
+      </nav>
 
-              <span className="flex items-center gap-1">
-                <Globe className="h-3.5 w-3.5" />
-                {course.language ?? "English"}
+      <div className="grid items-start gap-x-10 gap-y-8 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_350px]">
+        <header>
+          <div className="mb-4 flex flex-wrap gap-2">
+            {course.level ? <Badge>{formatLevel(course.level)}</Badge> : null}
+            {course.categories?.map((category) => (
+              <Badge key={category.id} variant="lilac">
+                {category.name}
+              </Badge>
+            ))}
+          </div>
+          <h1 className="text-[clamp(2rem,4.2vw,3.4rem)] leading-[1.08] font-extrabold tracking-[-0.06em] [overflow-wrap:anywhere]">{course.title}</h1>
+          {course.subtitle ? <p className="mt-4 max-w-[60ch] text-lg leading-8 text-pretty">{course.subtitle}</p> : null}
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[15px] font-medium">
+            {course.instructorName ? (
+              <span className="flex items-center gap-2.5">
+                <UserAvatar name={course.instructorName} className="size-9 text-xs" />
+                {course.instructorId ? (
+                  <Link href={`/instructors/${course.instructorId}`} className="font-extrabold underline decoration-gold decoration-[3px] underline-offset-4">
+                    {course.instructorName}
+                  </Link>
+                ) : (
+                  <span className="font-extrabold">{course.instructorName}</span>
+                )}
               </span>
+            ) : null}
+            <StarRating rating={course.avgRating} count={course.totalReviews} />
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <Users aria-hidden="true" className="size-[18px]" /> {(course.totalEnrollments ?? 0).toLocaleString("en-US")} learners
+            </span>
+          </div>
+        </header>
+
+        <aside aria-label="Enroll" className="lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="sticker overflow-hidden">
+            <div className="relative aspect-video overflow-hidden border-b-2 border-stroke">
+              <CourseThumbnail src={course.thumbnailUrl} title={course.title} priority sizes="(min-width: 1024px) 350px, 92vw" />
+            </div>
+            <div className="grid gap-5 p-6">
+              <div className="grid gap-4 max-lg:hidden">
+                {priceTag}
+                {mainAction}
+              </div>
+              {(isStudent && !myEnrollment) || user ? (
+                <div className="grid gap-3">
+                  {isStudent && !myEnrollment ? (
+                    <Button
+                      variant="outline"
+                      aria-pressed={saved}
+                      onClick={() => wishlist.toggle.mutate({ courseId: course.id, save: !saved })}
+                      disabled={wishlist.toggle.isPending}
+                    >
+                      <Heart key={String(saved)} aria-hidden="true" className={cn(saved && "animate-heart fill-coral text-[#c72f49]")} />
+                      {saved ? "Saved" : "Save to wishlist"}
+                    </Button>
+                  ) : null}
+                  <AskAiButton
+                    size="default"
+                    variant="secondary"
+                    courseId={course.id}
+                    label="Ask AI about this course"
+                    prompt={`Help me understand whether "${course.title}" fits my goals. Summarize the learning path, prerequisites, and first steps.`}
+                  />
+                </div>
+              ) : null}
+              <ul className="dashed-rule grid gap-3 pt-5 text-sm font-medium first:border-t-0 first:pt-0">
+                <li className="flex items-center gap-3">
+                  <Clock aria-hidden="true" className="size-[18px]" /> {formatDuration(course.totalDurationSeconds)} of lessons
+                </li>
+                <li className="flex items-center gap-3">
+                  <BookOpen aria-hidden="true" className="size-[18px]" /> {totalLessons} {totalLessons === 1 ? "lesson" : "lessons"}
+                </li>
+                <li className="flex items-center gap-3">
+                  <Award aria-hidden="true" className="size-[18px]" /> Certificate when you finish
+                </li>
+                <li className="flex items-center gap-3">
+                  <Globe aria-hidden="true" className="size-[18px]" /> {course.language ?? "English"}
+                </li>
+              </ul>
             </div>
           </div>
-        </div>
-      </section>
+          {course.updatedAt ? <p className="mt-4 text-center text-[13px] text-muted-foreground">Last updated {formatDate(course.updatedAt)}</p> : null}
+        </aside>
 
-      <div className="mx-auto max-w-[1400px] px-4 pt-6 md:px-6 xl:hidden">
-        <div className="course-card relative aspect-video overflow-hidden rounded-[var(--radius-card)] border border-border/70 bg-muted shadow-[0_16px_55px_-42px_rgba(15,23,42,0.75)]">
-          <CourseThumbnail src={course.thumbnailUrl} title={course.title} priority sizes="(min-width: 1280px) 380px, 100vw" className="course-card-image object-cover" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent" />
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-[1400px] px-4 py-8 pb-28 md:px-6 lg:px-10 xl:pb-8">
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
-          {/* Main content */}
-          <section className="min-w-0 space-y-8">
-            {/* Learning outcomes */}
-            {course.outcomes?.length ? (
-              <Card className="rounded-[var(--radius-card)] border-border/60 shadow-[0_1px_3px_0_rgba(0,0,0,0.01)]">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-lg font-bold">What you will learn</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {course.outcomes.map((item) => (
-                      <li key={item} className="flex gap-2.5 text-sm text-muted-foreground leading-relaxed">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            ) : null}
-
-            {/* Curriculum */}
-            <Card className="rounded-[var(--radius-card)] border-border/60">
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <CardTitle className="text-lg font-bold">Course content</CardTitle>
-                  <span className="text-sm font-semibold text-muted-foreground">
-                    {sections.length} section{sections.length !== 1 ? "s" : ""} &bull; {totalLessons} lesson{totalLessons !== 1 ? "s" : ""}
-                  </span>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {sectionsQuery.isLoading ? <PageSkeleton rows={3} /> : null}
-                {sectionsQuery.isError ? (
-                  <ErrorState message={(sectionsQuery.error as Error).message} />
-                ) : null}
-                {sections.length === 0 && sectionsQuery.isSuccess ? (
-                  <EmptyState
-                    title="No curriculum yet"
-                    message="The instructor has not published any sections."
-                  />
-                ) : null}
-                {sections.map((section) => (
-                  <CurriculumSection
-                    key={section.id}
-                    section={section}
-                    isEnrolled={Boolean(myEnrollment)}
-                    enrollmentId={myEnrollment?.id}
-                  />
+        <div className="grid min-w-0 gap-8">
+          {course.outcomes?.length ? (
+            <section className="sticker sticker-honey p-6 md:p-7">
+              <h2 className="text-2xl font-extrabold">What you will learn</h2>
+              <ul className="mt-4 grid gap-x-7 gap-y-3 sm:grid-cols-2">
+                {course.outcomes.map((item) => (
+                  <li key={item} className="flex gap-3 text-[15px] leading-6">
+                    <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0" strokeWidth={3.2} />
+                    {item}
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
+              </ul>
+            </section>
+          ) : null}
 
-            {/* About */}
-            <Card className="rounded-[var(--radius-card)] border-border/60">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg font-bold">About this course</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm leading-relaxed text-muted-foreground">
-                <p className="whitespace-pre-line">{course.description ?? "No description has been added yet."}</p>
-              </CardContent>
-            </Card>
+          <section>
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 className="text-2xl font-extrabold">Course content</h2>
+              {sections.length ? (
+                <p className="text-sm text-muted-foreground">
+                  {sections.length} {sections.length === 1 ? "section" : "sections"}, {totalLessons} {totalLessons === 1 ? "lesson" : "lessons"}
+                </p>
+              ) : null}
+            </div>
+            {sectionsQuery.isLoading ? <Skeleton className="h-48" /> : null}
+            {sectionsQuery.isError ? <ErrorState message={sectionsQuery.error.message} onRetry={() => sectionsQuery.refetch()} /> : null}
+            {sectionsQuery.isSuccess && !sections.length ? (
+              <EmptyState title="No lessons yet" message="The instructor has not published any sections." />
+            ) : null}
+            <div className="grid gap-4">
+              {sections.map((section) => (
+                <CurriculumSection key={section.id} section={section} enrollmentId={myEnrollment?.id} />
+              ))}
+            </div>
+          </section>
 
-            {/* Requirements */}
-            {course.requirements?.length ? (
-              <Card className="rounded-[var(--radius-card)] border-border/60">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-lg font-bold">Requirements</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="grid gap-2.5">
-                    {course.requirements.map((item) => (
-                      <li key={item} className="flex gap-2 text-sm text-muted-foreground leading-relaxed">
-                        <span className="text-foreground/60 font-bold">&bull;</span>
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
+          <section>
+            <h2 className="text-2xl font-extrabold">About this course</h2>
+            <p className="mt-3 max-w-[72ch] text-base leading-8 whitespace-pre-line">{course.description || "The instructor has not written a description yet."}</p>
+          </section>
+
+          {course.requirements?.length ? (
+            <section>
+              <h2 className="text-2xl font-extrabold">Before you start</h2>
+              <ul className="mt-3 grid list-disc gap-2 pl-5 text-base leading-7 marker:text-coral">
+                {course.requirements.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl font-extrabold">Reviews</h2>
+              <StarRating rating={course.avgRating} count={course.totalReviews} />
+            </div>
+            {myEnrollment && isStudent ? (
+              <div className="sticker mb-6 p-5 md:p-6">
+                {showReviewForm || existingReview ? (
+                  <ReviewForm
+                    key={existingReview?.id ?? "new"}
+                    courseId={course.id}
+                    existingReview={existingReview}
+                    onCancel={existingReview ? undefined : () => setShowReviewForm(false)}
+                    onSuccess={() => {
+                      setShowReviewForm(false);
+                      ownReviewQuery.refetch();
+                      reviewsQuery.refetch();
+                      courseQuery.refetch();
+                    }}
+                  />
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-base font-extrabold">How is the course going?</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">Your review helps the next learner decide.</p>
+                    </div>
+                    <Button onClick={() => setShowReviewForm(true)}>Write a review</Button>
+                  </div>
+                )}
+              </div>
             ) : null}
 
-            {/* Reviews */}
-            <Card className="rounded-[var(--radius-card)] border-border/60">
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <CardTitle className="text-lg font-bold">Student reviews</CardTitle>
-                  {course.avgRating ? (
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-2xl font-extrabold text-foreground">{formatRating(course.avgRating)}</span>
-                      <StarRating rating={course.avgRating} count={course.totalReviews} />
+            {reviewsQuery.isError ? <ErrorState message={reviewsQuery.error.message} onRetry={() => reviewsQuery.refetch()} /> : null}
+            {reviewsQuery.isSuccess && !reviews.content.length ? <p className="text-muted-foreground">Nobody has reviewed this course yet.</p> : null}
+            <ul>
+              {reviews.content.map((review) => (
+                <li key={review.id} className="dashed-rule flex gap-4 py-5 first:border-t-0 first:pt-0">
+                  <UserAvatar name={review.userName} className="size-11 text-sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-extrabold">{review.userName ?? "Learner"}</span>
+                      <StarRating rating={review.rating} />
                     </div>
-                  ) : null}
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {myEnrollment && isStudent ? (
-                  <div className="rounded-lg border border-border/45 bg-muted/20 p-4">
-                    {showReviewForm || existingReview ? (
-                      <ReviewForm
-                        courseId={course.id}
-                        existingReview={existingReview}
-                        onCancel={() => setShowReviewForm(false)}
-                        onSuccess={() => {
-                          setShowReviewForm(false);
-                          reviewsQuery.refetch();
-                          courseQuery.refetch();
-                        }}
-                      />
-                    ) : (
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <p className="text-sm font-bold">Share your learning experience</p>
-                          <p className="text-sm text-muted-foreground mt-0.5">
-                            Your review helps other learners choose the right course.
-                          </p>
-                        </div>
-                        <Button size="sm" className="font-semibold text-sm h-9" onClick={() => setShowReviewForm(true)}>
-                          Write a review
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ) : null}
-
-                {reviews.content.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No reviews yet.</p>
-                ) : null}
-                
-                {reviews.content.map((review) => (
-                  <div
-                    key={review.id}
-                    className="border-b border-border/40 pb-4 last:border-b-0 last:pb-0 pt-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                          {(review.userName ?? "L")[0].toUpperCase()}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-foreground">{review.userName ?? "Learner"}</p>
-                          <StarRating rating={review.rating} />
-                        </div>
-                      </div>
-                    </div>
-                    {review.content ? (
-                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{review.content}</p>
-                    ) : null}
+                    {review.content ? <p className="mt-1.5 leading-7 [overflow-wrap:anywhere]">{review.content}</p> : null}
                     {user ? (
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="mt-2.5 h-8 px-2.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                        className="mt-1 -ml-3"
+                        aria-pressed={Boolean(review.likedByMe)}
                         disabled={toggleReviewLike.isPending}
                         onClick={() => toggleReviewLike.mutate(review)}
                       >
-                        <ThumbsUp className={review.likedByMe ? "mr-1.5 h-3.5 w-3.5 fill-current text-primary" : "mr-1.5 h-3.5 w-3.5"} />
+                        <ThumbsUp key={String(review.likedByMe)} aria-hidden="true" className={cn(review.likedByMe && "animate-heart fill-gold")} />
                         {review.likedByMe ? "Liked" : "Like"}
-                        {review.likeCount !== undefined ? ` (${review.likeCount})` : ""}
+                        {review.likeCount ? ` (${review.likeCount})` : ""}
                       </Button>
                     ) : null}
                   </div>
-                ))}
-                
-                {reviews.totalPages > 1 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border/40">
-                    <p className="text-sm font-semibold text-muted-foreground">
-                      Page {reviews.page + 1} of {reviews.totalPages}
-                    </p>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-sm h-8"
-                        disabled={reviews.first}
-                        onClick={() => setReviewPage((value) => Math.max(0, value - 1))}
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-sm h-8"
-                        disabled={reviews.last}
-                        onClick={() => setReviewPage((value) => value + 1)}
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
+                </li>
+              ))}
+            </ul>
+            <Pager page={reviews} onPageChange={setReviewPage} />
           </section>
-
-          {/* Sticky purchase card (desktop) */}
-          <aside className="relative hidden xl:-mt-60 xl:block">
-            <div className="sticky-purchase space-y-4">
-              <Card className="course-card overflow-hidden rounded-[var(--radius-card)] border border-border/70 bg-card py-0 shadow-lg">
-                <div className="relative aspect-video bg-muted border-b border-border/40">
-                  <CourseThumbnail src={course.thumbnailUrl} title={course.title} priority sizes="(min-width: 1280px) 380px, 100vw" className="course-card-image object-cover" />
-                </div>
-                <CardContent className="space-y-4 p-6">
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-3xl font-extrabold text-foreground">
-                      {formatMoney(price, course.currency)}
-                    </span>
-                    {course.discountPrice ? (
-                      <span className="text-sm text-muted-foreground line-through font-medium">
-                        {formatMoney(course.price, course.currency)}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="grid gap-2 pt-2">
-                    {myEnrollment ? (
-                      <Button asChild className="w-full h-11 text-sm font-bold rounded-[var(--radius-button)]" size="lg">
-                        <Link href={`/learn/${myEnrollment.id}`}>
-                          <Play className="mr-2 h-4 w-4 fill-current" />
-                          Go to course
-                        </Link>
-                      </Button>
-                    ) : isStudent ? (
-                      <>
-                        {isFree ? (
-                          <Button
-                            className="w-full h-11 text-sm font-bold rounded-[var(--radius-button)]"
-                            size="lg"
-                            onClick={() => enrollFree.mutate()}
-                            disabled={enrollFree.isPending}
-                          >
-                            Enroll for free
-                          </Button>
-                        ) : (
-                          <Button
-                            className="w-full h-11 text-sm font-bold rounded-[var(--radius-button)]"
-                            size="lg"
-                            onClick={() => addCart.mutate()}
-                            disabled={addCart.isPending}
-                          >
-                            <ShoppingCart className="mr-2 h-4 w-4" />
-                            Add to cart
-                          </Button>
-                        )}
-                        <Button
-                          className="w-full h-11 text-sm font-bold rounded-[var(--radius-button)] border-border/80 text-foreground hover:bg-muted"
-                          variant="outline"
-                          onClick={() => addWishlist.mutate()}
-                          disabled={addWishlist.isPending}
-                        >
-                          <Heart className="mr-2 h-4 w-4" />
-                          Save to wishlist
-                        </Button>
-                      </>
-                    ) : (
-                      <Button asChild className="w-full h-11 text-sm font-bold rounded-[var(--radius-button)]" size="lg">
-                        <Link href={`/login?next=/courses/${idOrSlug}`}>
-                          Sign in to enroll
-                        </Link>
-                      </Button>
-                    )}
-
-                    {user ? (
-                      <AskAiButton
-                        className="w-full h-11 text-sm font-bold rounded-[var(--radius-button)] border-primary/20 hover:bg-primary/5 text-primary"
-                        courseId={course.id}
-                        label="Ask AI about this course"
-                        prompt={`Help me understand whether "${course.title}" fits my goals. Summarize the learning path, prerequisites, and first steps.`}
-                        size="lg"
-                        variant="outline"
-                      />
-                    ) : null}
-                  </div>
-
-                  <Separator className="bg-border/50" />
-
-                  <div className="space-y-3.5 text-sm text-muted-foreground pt-1">
-                    <h4 className="font-bold text-foreground">This course includes:</h4>
-                    <div className="flex items-center gap-2.5">
-                      <Clock className="h-4 w-4 text-primary shrink-0" />
-                      <span>{formatDuration(course.totalDurationSeconds)} of course content</span>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <BookOpen className="h-4 w-4 text-primary shrink-0" />
-                      <span>{totalLessons} structured lessons</span>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <Infinity className="h-4 w-4 text-primary shrink-0" />
-                      <span>Learn at your own pace</span>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <Award className="h-4 w-4 text-primary shrink-0" />
-                      <span>Certificate of completion</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </aside>
         </div>
       </div>
 
-      {/* Mobile bottom purchase bar */}
-      {!myEnrollment ? (
-        <div className="mobile-purchase-bar xl:hidden border-t border-border/70 bg-background/95 backdrop-blur-md shadow-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="text-lg font-extrabold text-foreground">
-                {formatMoney(price, course.currency)}
-              </span>
-              {course.discountPrice ? (
-                <span className="ml-2 text-sm text-muted-foreground line-through font-medium">
-                  {formatMoney(course.price, course.currency)}
-                </span>
-              ) : null}
-            </div>
-            {isStudent ? (
-              isFree ? (
-                <Button className="font-bold text-sm h-11 rounded-[var(--radius-button)]" onClick={() => enrollFree.mutate()} disabled={enrollFree.isPending}>
-                  Enroll free
-                </Button>
-              ) : (
-                <Button className="font-bold text-sm h-11 rounded-[var(--radius-button)]" onClick={() => addCart.mutate()} disabled={addCart.isPending}>
-                  <ShoppingCart className="mr-2 h-4 w-4" />
-                  Add to cart
-                </Button>
-              )
-            ) : (
-              <Button asChild className="font-bold text-sm h-11 rounded-[var(--radius-button)]">
-                <Link href={`/login?next=/courses/${idOrSlug}`}>Sign in</Link>
-              </Button>
-            )}
-          </div>
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-stroke bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <div className="wrap flex items-center justify-between gap-4 py-3">
+          {myEnrollment ? <p className="min-w-0 truncate font-extrabold">{course.title}</p> : priceTag}
+          {mainAction}
         </div>
-      ) : null}
+      </div>
     </MarketplaceLayout>
   );
 }
 
-function CurriculumSection({
-  section,
-  isEnrolled,
-  enrollmentId,
-}: {
-  section: Section;
-  isEnrolled: boolean;
-  enrollmentId?: number;
-}) {
+function CurriculumSection({ section, enrollmentId }: { section: Section; enrollmentId?: number }) {
   const lessons = section.lessons ?? [];
-  const duration = lessons.reduce((sum, l) => sum + (l.durationSeconds ?? 0), 0);
+  const duration = lessons.reduce((sum, lesson) => sum + (lesson.durationSeconds ?? 0), 0);
 
   return (
-    <Collapsible defaultOpen className="rounded-lg border border-border/60 overflow-hidden bg-card/40">
-      <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-muted/30 transition-all [&[data-state=open]>svg]:rotate-180">
-        <div>
-          <p className="font-bold text-sm text-foreground">{section.title}</p>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {lessons.length} lesson{lessons.length !== 1 ? "s" : ""} &bull; {formatDuration(duration)}
+    <details open className="fold sticker">
+      <summary className="flex min-h-15 cursor-pointer items-center gap-4 rounded-[inherit] px-5 py-3.5">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[1.05rem] leading-snug font-extrabold">{section.title}</h3>
+          <p className="text-[13px] text-muted-foreground">
+            {lessons.length} {lessons.length === 1 ? "lesson" : "lessons"}, {formatDuration(duration)}
           </p>
         </div>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300" />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="border-t border-border/40 divide-y divide-border/20 bg-background/25">
-          {lessons.map((lesson) => (
-            <div
-              key={lesson.id}
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/20 transition-all"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {lesson.preview ? (
-                  <Play className="h-3.5 w-3.5 shrink-0 text-primary fill-primary/10" />
-                ) : (
-                  <BookOpen className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <span className="truncate text-muted-foreground font-medium">{lesson.title}</span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {lesson.preview ? (
-                  <Button asChild size="sm" variant="link" className="h-auto p-0 text-primary font-bold text-sm">
-                    <Link href={`/lessons/${lesson.id}`}>Preview</Link>
-                  </Button>
-                ) : null}
-                {isEnrolled && enrollmentId ? (
-                  <Button asChild size="sm" variant="link" className="h-auto p-0 font-bold text-sm text-primary">
-                    <Link href={`/learn/${enrollmentId}/lessons/${lesson.id}`}>Open</Link>
-                  </Button>
-                ) : null}
-                <span className="text-[11px] text-muted-foreground/50 font-mono">
-                  {formatDuration(lesson.durationSeconds)}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+        <ChevronDown aria-hidden="true" className="fold-arrow size-5 shrink-0" strokeWidth={2.6} />
+      </summary>
+      <ol className="px-5 pb-2">
+        {lessons.map((lesson) => {
+          const href = enrollmentId ? `/learn/${enrollmentId}/lessons/${lesson.id}` : lesson.preview ? `/lessons/${lesson.id}` : null;
+          return (
+            <li key={lesson.id} className="dashed-rule flex min-h-12 items-center gap-3 py-2 text-[15px]">
+              {href ? <Play aria-hidden="true" className="size-4 shrink-0 fill-gold" /> : <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+              <span className="min-w-0 flex-1 font-medium">{lesson.title}</span>
+              {href ? (
+                <Button asChild size="sm" variant="link" className="px-1">
+                  <Link href={href} aria-label={`${enrollmentId ? "Open" : "Preview"} ${lesson.title}`}>
+                    {enrollmentId ? "Open" : "Preview"}
+                  </Link>
+                </Button>
+              ) : null}
+              <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{formatDuration(lesson.durationSeconds)}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
   );
 }

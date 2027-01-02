@@ -1,5 +1,7 @@
 package com.example.skillora_platform.course.controller;
 
+import java.util.Map;
+
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.skillora_platform.common.ApiResponse;
 import com.example.skillora_platform.common.Constants;
 import com.example.skillora_platform.common.PageResponse;
+import com.example.skillora_platform.course.entity.CourseStatus;
 import com.example.skillora_platform.course.dto.CourseCreateRequest;
 import com.example.skillora_platform.course.dto.CourseResponse;
 import com.example.skillora_platform.course.dto.CourseSummaryResponse;
@@ -55,9 +58,17 @@ public class CourseController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "" + Constants.DEFAULT_PAGE_SIZE) int size,
-            @RequestParam(name = "sort", required = false) String sort
+            @RequestParam(name = "sort", required = false) String sort,
+            @RequestParam(name = "status", required = false) CourseStatus status
     ) {
-        return ApiResponse.success(courseService.listMine(jwt.getSubject(), page, size, sort));
+        return ApiResponse.success(courseService.listMine(jwt.getSubject(), status, page, size, sort));
+    }
+
+    /** How many courses the caller has in each status. A status without courses is left out. */
+    @GetMapping("/me/counts")
+    @PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
+    public ApiResponse<Map<CourseStatus, Long>> myCounts(@AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.success(courseService.countMine(jwt.getSubject()));
     }
 
     @GetMapping("/{idOrSlug}")

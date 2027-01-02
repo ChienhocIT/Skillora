@@ -1,4 +1,4 @@
-import { AdminDashboardPage } from "@/features/admin/admin-pages";
+import { AdminDashboardPage } from "@/features/admin/dashboard-page";
 
 export default function AdminRoutePage() {
   return <AdminDashboardPage />;

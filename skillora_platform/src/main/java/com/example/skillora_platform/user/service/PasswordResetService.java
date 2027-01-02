@@ -49,6 +49,8 @@ public class PasswordResetService {
         resetToken.setUsedAt(LocalDateTime.now());
         userRepository.save(user);
         passwordResetTokenRepository.save(resetToken);
+        // An older link may sit in a mailbox somebody else can read.
+        passwordResetTokenRepository.deleteByUserIdAndIdNot(user.getId(), resetToken.getId());
         refreshTokenService.revokeActiveTokens(user);
     }
 

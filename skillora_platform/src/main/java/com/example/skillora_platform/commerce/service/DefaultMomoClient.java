@@ -18,13 +18,22 @@ public class DefaultMomoClient implements MomoClient {
 
     @Override
     public MomoCreatePaymentResult createPayment(MomoCreatePaymentPayload payload) {
+        return post(momoProperties.resolvedEndpoint(), payload, MomoCreatePaymentResult.class);
+    }
+
+    @Override
+    public MomoQueryResult query(MomoQueryPayload payload) {
+        return post(momoProperties.queryEndpoint(), payload, MomoQueryResult.class);
+    }
+
+    private <T> T post(String uri, Object payload, Class<T> responseType) {
         try {
             return restClientBuilder.build()
                     .post()
-                    .uri(momoProperties.resolvedEndpoint())
+                    .uri(uri)
                     .body(payload)
                     .retrieve()
-                    .body(MomoCreatePaymentResult.class);
+                    .body(responseType);
         } catch (Exception ex) {
             throw new BusinessException("MoMo payment gateway request failed", HttpStatus.BAD_GATEWAY);
         }

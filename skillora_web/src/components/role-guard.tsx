@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldAlert } from "lucide-react";
 
-import { PageSkeleton } from "@/components/data-state";
+import { PageSkeleton, StateCard } from "@/components/data-state";
+import { Button } from "@/components/ui/button";
 import { authApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import type { UserRole } from "@/lib/types";
@@ -29,17 +30,18 @@ export function RoleGuard({ roles, children, fallback }: RoleGuardProps) {
 
   if (!hasRole) {
     return fallback ?? (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <div className="rounded-full border bg-muted p-4">
-          <ShieldAlert className="h-8 w-8 text-muted-foreground" />
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-lg font-semibold">Access denied</h2>
-          <p className="text-sm text-muted-foreground">
-            You don&apos;t have permission to view this page.
-          </p>
-        </div>
-      </div>
+      <StateCard
+        as="h2"
+        who="owl"
+        mood="surprised"
+        title="Access denied"
+        message="Your account can't open this page. Sign in with another account, or go back to the catalog."
+        action={
+          <Button asChild variant="outline">
+            <Link href="/">Browse courses</Link>
+          </Button>
+        }
+      />
     );
   }
 

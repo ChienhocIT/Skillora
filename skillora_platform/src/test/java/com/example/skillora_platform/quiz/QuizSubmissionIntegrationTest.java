@@ -57,6 +57,7 @@ import com.example.skillora_platform.user.repository.EmailVerificationTokenRepos
 import com.example.skillora_platform.user.repository.UserRepository;
 import com.example.skillora_platform.user.service.JwtService;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -147,8 +148,9 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldCreateUpdateAndEnforceQuizOwnership() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Ownership Course");
-        JsonNode quiz = createSingleQuestionQuiz(lessonId, 2, instructorToken);
+        Long lessonId = createQuizCourse("Ownership Course");
+        JsonNode quiz = postJson("/api/v1/quizzes", singleQuizJson(lessonId, "Java Quiz", 2),
+                instructorToken, status().isCreated());
         Long quizId = quiz.at("/data/id").asLong();
 
         mockMvc.perform(put("/api/v1/quizzes/{id}", quizId)
@@ -165,11 +167,37 @@ class QuizSubmissionIntegrationTest {
                 .andExpect(jsonPath("$.data.title").value("Updated Quiz"))
                 .andExpect(jsonPath("$.data.questions", hasSize(1)))
                 .andExpect(jsonPath("$.data.questions[0].answerOptions[0].correct").value(true));
+
+        // Once reviewed, only an admin may change what learners are tested on.
+        publishCourse(quiz.at("/data/courseId").asLong(), instructorToken);
+        mockMvc.perform(put("/api/v1/quizzes/{id}", quizId)
+                        .header("Authorization", bearer(instructorToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(singleQuizJson(lessonId, "Swapped Quiz", 2)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put("/api/v1/quizzes/{id}", quizId)
+                        .header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(singleQuizJson(lessonId, "Admin Quiz", 2)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldRefuseReviewWhileAQuizLessonHasNoQuiz() throws Exception {
+        Long lessonId = createQuizCourse("Unfinished Course");
+        Long courseId = courseRepository.findAll().get(0).getId();
+
+        mockMvc.perform(patch("/api/v1/courses/{id}/publish", courseId)
+                        .header("Authorization", bearer(instructorToken)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("Quiz Lesson")));
+
+        createSingleQuestionQuiz(lessonId, 1, instructorToken);
     }
 
     @Test
     void shouldHideCorrectAnswersForStudentAndDenyNonEnrolledAccess() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Access Quiz Course");
+        Long lessonId = createQuizCourse("Access Quiz Course");
         JsonNode quiz = createSingleQuestionQuiz(lessonId, 2, instructorToken);
         Long quizId = quiz.at("/data/id").asLong();
 
@@ -199,7 +227,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldDenyEnrolledStudentAccessToQuizOnUnpublishedLesson() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Hidden Quiz Course", false);
+        Long lessonId = createQuizCourse("Hidden Quiz Course", false);
         JsonNode quiz = createSingleQuestionQuiz(lessonId, 2, instructorToken);
         Long quizId = quiz.at("/data/id").asLong();
         Long courseId = quiz.at("/data/courseId").asLong();
@@ -217,7 +245,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldGradeAllQuestionTypesAndCompleteQuizLesson() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Grading Course");
+        Long lessonId = createQuizCourse("Grading Course");
         JsonNode quiz = createFullQuiz(lessonId, 2, instructorToken);
         Long quizId = quiz.at("/data/id").asLong();
         Long courseId = quiz.at("/data/courseId").asLong();
@@ -244,7 +272,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldEnforceMaxAttemptsAndReturnAttemptHistory() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Attempts Course");
+        Long lessonId = createQuizCourse("Attempts Course");
         JsonNode quiz = createSingleQuestionQuiz(lessonId, 1, instructorToken);
         Long quizId = quiz.at("/data/id").asLong();
         Long courseId = quiz.at("/data/courseId").asLong();
@@ -272,7 +300,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldRejectUnknownQuestionAndOptionIds() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Validation Course");
+        Long lessonId = createQuizCourse("Validation Course");
         JsonNode quiz = createSingleQuestionQuiz(lessonId, 2, instructorToken);
         Long quizId = quiz.at("/data/id").asLong();
         Long courseId = quiz.at("/data/courseId").asLong();
@@ -299,7 +327,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldDenyAttemptsForNonEnrolledStudent() throws Exception {
-        Long lessonId = createPublishedQuizCourse("History Access Course");
+        Long lessonId = createQuizCourse("History Access Course");
         JsonNode quiz = createSingleQuestionQuiz(lessonId, 2, instructorToken);
         Long quizId = quiz.at("/data/id").asLong();
 
@@ -320,11 +348,10 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldResumeOneTimedAttemptAndHideTextKeys() throws Exception {
-        Long lessonId = createPublishedQuizCourse("Timed TEXT course");
+        Long lessonId = createQuizCourse("Timed TEXT course");
         var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(fullQuizJson(lessonId, 2));
         body.put("timeLimitMins", 5);
-        JsonNode quiz = postJson("/api/v1/quizzes", objectMapper.writeValueAsString(body), instructorToken,
-                status().isCreated());
+        JsonNode quiz = createQuizAndPublish(objectMapper.writeValueAsString(body), instructorToken);
         Long id = quiz.at("/data/id").asLong();
         enroll(quiz.at("/data/courseId").asLong(), studentToken);
         JsonNode first = startAttempt(id, studentToken);
@@ -354,7 +381,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldExpireAttemptConsumeQuotaAndNeverRecordLateAnswers() throws Exception {
-        JsonNode quiz = createSingleQuestionQuiz(createPublishedQuizCourse("Expiry course"), 1, instructorToken);
+        JsonNode quiz = createSingleQuestionQuiz(createQuizCourse("Expiry course"), 1, instructorToken);
         Long id = quiz.at("/data/id").asLong();
         enroll(quiz.at("/data/courseId").asLong(), studentToken);
         Long attemptId = startAttempt(id, studentToken).at("/data/id").asLong();
@@ -374,7 +401,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldRequireOwnedStartedAttemptAndValidateTextAnswers() throws Exception {
-        JsonNode quiz = createFullQuiz(createPublishedQuizCourse("Owned TEXT course"), 2, instructorToken);
+        JsonNode quiz = createFullQuiz(createQuizCourse("Owned TEXT course"), 2, instructorToken);
         Long id = quiz.at("/data/id").asLong();
         Long courseId = quiz.at("/data/courseId").asLong();
         enroll(courseId, studentToken);
@@ -391,7 +418,7 @@ class QuizSubmissionIntegrationTest {
 
     @Test
     void shouldSerializeConcurrentStartsAndDuplicateSubmissions() throws Exception {
-        JsonNode quiz = createFullQuiz(createPublishedQuizCourse("Concurrent quiz course"), 1, instructorToken);
+        JsonNode quiz = createFullQuiz(createQuizCourse("Concurrent quiz course"), 1, instructorToken);
         Long id = quiz.at("/data/id").asLong();
         Long enrollmentId = enroll(quiz.at("/data/courseId").asLong(), studentToken);
         var executor = Executors.newFixedThreadPool(2);
@@ -424,27 +451,34 @@ class QuizSubmissionIntegrationTest {
         }
     }
 
-    private Long createPublishedQuizCourse(String title) throws Exception {
-        return createPublishedQuizCourse(title, true);
+    private Long createQuizCourse(String title) throws Exception {
+        return createQuizCourse(title, true);
     }
 
-    private Long createPublishedQuizCourse(String title, boolean lessonPublished) throws Exception {
+    /** A draft course; it can be published once its quiz lesson has a quiz. */
+    private Long createQuizCourse(String title, boolean lessonPublished) throws Exception {
         Long categoryId = createCategory("Quiz", adminToken);
         Long courseId = createCourse(title, categoryId, instructorToken);
         Long sectionId = createSection(courseId, "Quiz Section", instructorToken);
         Long lessonId = createLesson(sectionId, "Quiz Lesson", "QUIZ", lessonPublished, instructorToken);
-        publishCourse(courseId, instructorToken);
+        if (!lessonPublished) {
+            createLesson(sectionId, "Visible Lesson", "TEXT", instructorToken);
+        }
         return lessonId;
     }
 
     private JsonNode createSingleQuestionQuiz(Long lessonId, int maxAttempts, String accessToken) throws Exception {
-        return postJson("/api/v1/quizzes", singleQuizJson(lessonId, "Java Quiz", maxAttempts),
-                accessToken, status().isCreated());
+        return createQuizAndPublish(singleQuizJson(lessonId, "Java Quiz", maxAttempts), accessToken);
     }
 
     private JsonNode createFullQuiz(Long lessonId, int maxAttempts, String accessToken) throws Exception {
-        return postJson("/api/v1/quizzes", fullQuizJson(lessonId, maxAttempts),
-                accessToken, status().isCreated());
+        return createQuizAndPublish(fullQuizJson(lessonId, maxAttempts), accessToken);
+    }
+
+    private JsonNode createQuizAndPublish(String json, String accessToken) throws Exception {
+        JsonNode quiz = postJson("/api/v1/quizzes", json, accessToken, status().isCreated());
+        publishCourse(quiz.at("/data/courseId").asLong(), accessToken);
+        return quiz;
     }
 
     private Long enroll(Long courseId, String accessToken) throws Exception {

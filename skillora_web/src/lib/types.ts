@@ -185,6 +185,14 @@ export type Enrollment = {
   expiresAt?: string | null;
 };
 
+export type Certificate = {
+  certificateCode: string;
+  courseTitle: string;
+  studentName: string;
+  issuedAt?: string | null;
+  pdfUrl?: string | null;
+};
+
 export type LessonProgress = {
   id?: number;
   enrollmentId?: number;
@@ -303,6 +311,94 @@ export type AdminRefund = {
   /** Set only while a change-of-mind request waits for a decision. */
   currentOpenedLessons?: number | null;
   allowedLessons?: number | null;
+};
+
+export type RevenueEntry = {
+  id: number;
+  type: "SALE" | "REFUND";
+  courseTitle: string;
+  currency: string;
+  grossAmount: number;
+  platformFee: number;
+  gatewayFee: number;
+  taxAmount: number;
+  netAmount: number;
+  platformFeePercent: number;
+  /** A sale can be paid out from this moment. */
+  availableAt: string;
+  payoutId?: number | null;
+  createdAt: string;
+};
+
+export type EarningsBalance = {
+  currency: string;
+  inRefundWindow: number;
+  /** Negative after a refund of money that was already paid out. */
+  ready: number;
+  beingPaid: number;
+  paid: number;
+};
+
+export type PayoutAccount = {
+  bankName: string | null;
+  accountEnding: string;
+  accountHolder: string | null;
+  updatedAt?: string | null;
+};
+
+export type Earnings = {
+  balances: EarningsBalance[];
+  platformFeePercent: number;
+  gatewayFeePercent: number;
+  taxPercent: number;
+  refundWindowDays: number;
+  nextClosingDate: string;
+  payoutAccount?: PayoutAccount | null;
+};
+
+export type PayoutStatus = "PENDING" | "APPROVED" | "PAID";
+
+export type Payout = {
+  id: number;
+  /** First day of the month this payout is for. */
+  periodStart: string;
+  amount: number;
+  currency: string;
+  status: PayoutStatus;
+  returnedReason?: string | null;
+  transferReference?: string | null;
+  createdAt: string;
+  approvedAt?: string | null;
+  paidAt?: string | null;
+};
+
+export type AdminPayout = {
+  payout: Payout;
+  instructorId: number;
+  instructorName: string;
+  instructorEmail: string;
+  accountStatus: string;
+  reviewStatus?: InstructorReviewStatus | null;
+  /** Null until the instructor has entered a complete account. */
+  payee?: { bankName: string; accountNumber: string; accountHolder: string } | null;
+  payeeUpdatedAt?: string | null;
+};
+
+export type PayoutReport = {
+  currency: string;
+  gross: number;
+  platformFee: number;
+  gatewayFee: number;
+  tax: number;
+  instructorShare: number;
+  notClosed: number;
+  pending: number;
+  approved: number;
+  paid: number;
+  /** Anything but zero means a sale or refund is missing from the ledger. */
+  orderDifference: number;
+  /** Anything but zero means a payout does not match its ledger lines. */
+  payoutDifference: number;
 };
 
 export type PaymentCreateResponse = {

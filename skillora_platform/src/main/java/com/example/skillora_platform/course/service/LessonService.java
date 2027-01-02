@@ -52,9 +52,10 @@ public class LessonService {
     public LessonResponse create(Long sectionId, LessonCreateRequest request, String actorEmail) {
         Section section = sectionService.findActiveSection(sectionId);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(section.getCourse(), actor);
-        requireVersionFlowForPublishedCourse(section.getCourse(), actor);
-        int orderIndex = defaultInt(request.getOrderIndex());
+        permissionService.requireEditable(section.getCourse(), actor);
+        int orderIndex = request.getOrderIndex() == null
+                ? lessonRepository.nextOrderIndex(sectionId)
+                : request.getOrderIndex();
         ensureUniqueOrder(sectionId, orderIndex, null);
 
         Lesson lesson = Lesson.builder()
@@ -105,9 +106,8 @@ public class LessonService {
         Lesson lesson = findActiveLesson(id);
         Course course = lesson.getSection().getCourse();
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(course, actor);
-        requireVersionFlowForPublishedCourse(course, actor);
-        int orderIndex = defaultInt(request.getOrderIndex());
+        permissionService.requireEditable(course, actor);
+        int orderIndex = request.getOrderIndex() == null ? lesson.getOrderIndex() : request.getOrderIndex();
         ensureUniqueOrder(lesson.getSection().getId(), orderIndex, id);
 
         lesson.setTitle(request.getTitle().trim());
@@ -128,8 +128,7 @@ public class LessonService {
         Lesson lesson = findActiveLesson(id);
         Course course = lesson.getSection().getCourse();
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(course, actor);
-        requireVersionFlowForPublishedCourse(course, actor);
+        permissionService.requireEditable(course, actor);
 
         lesson.setDeletedAt(LocalDateTime.now());
         lessonRepository.save(lesson);
@@ -144,8 +143,7 @@ public class LessonService {
     ) {
         Lesson lesson = findActiveLesson(lessonId);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(lesson.getSection().getCourse(), actor);
-        requireVersionFlowForPublishedCourse(lesson.getSection().getCourse(), actor);
+        permissionService.requireEditable(lesson.getSection().getCourse(), actor);
 
         LessonResource resource = LessonResource.builder()
                 .lesson(lesson)
@@ -166,8 +164,7 @@ public class LessonService {
     ) {
         LessonResource resource = findResource(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(resource.getLesson().getSection().getCourse(), actor);
-        requireVersionFlowForPublishedCourse(resource.getLesson().getSection().getCourse(), actor);
+        permissionService.requireEditable(resource.getLesson().getSection().getCourse(), actor);
 
         resource.setName(request.getName().trim());
         resource.setFileUrl(request.getFileUrl().trim());
@@ -181,8 +178,7 @@ public class LessonService {
     public void deleteResource(Long id, String actorEmail) {
         LessonResource resource = findResource(id);
         User actor = permissionService.requireInstructorOrAdmin(actorEmail);
-        permissionService.requireOwnerOrAdmin(resource.getLesson().getSection().getCourse(), actor);
-        requireVersionFlowForPublishedCourse(resource.getLesson().getSection().getCourse(), actor);
+        permissionService.requireEditable(resource.getLesson().getSection().getCourse(), actor);
         lessonResourceRepository.delete(resource);
     }
 
@@ -215,6 +211,7 @@ public class LessonService {
                 .build();
     }
 
+    /** What enrolled learners may open. An archived course is off sale but stays open to them. */
     public boolean isPublishedLearningContent(Lesson lesson) {
         Section section = lesson.getSection();
         Course course = section.getCourse();
@@ -223,11 +220,12 @@ public class LessonService {
                 && section.getDeletedAt() == null
                 && section.isPublished()
                 && course.getDeletedAt() == null
-                && course.getStatus() == CourseStatus.PUBLISHED;
+                && (course.getStatus() == CourseStatus.PUBLISHED || course.getStatus() == CourseStatus.ARCHIVED);
     }
 
     private boolean isPublicPreviewLesson(Lesson lesson) {
         return lesson.isPreview()
+                && lesson.getSection().getCourse().getStatus() == CourseStatus.PUBLISHED
                 && isPublishedLearningContent(lesson);
     }
 
@@ -242,14 +240,6 @@ public class LessonService {
                 : lessonRepository.existsBySectionIdAndOrderIndexAndIdNot(sectionId, orderIndex, currentId);
         if (exists) {
             throw new BusinessException("Lesson order index already exists in this section", HttpStatus.CONFLICT);
-        }
-    }
-
-    private void requireVersionFlowForPublishedCourse(Course course, User actor) {
-        if (course.getStatus() == CourseStatus.PUBLISHED && !permissionService.isAdmin(actor)) {
-            throw new BusinessException(
-                    "Published courses must be changed through a course version draft",
-                    HttpStatus.CONFLICT);
         }
     }
 

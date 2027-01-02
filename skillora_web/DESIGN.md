@@ -1,73 +1,50 @@
-# Design System: Skillora Web
+# Design system: Skillora sticker kit
 
-## 1. Product Direction
+Source: the Skillora Developer Kit. This file describes how the kit is applied in `skillora_web`. Tokens live in `src/app/globals.css`, drawings in `src/components/art`, one-off effects in `src/lib/motion.ts`.
 
-Skillora is a professional online learning marketplace with three surfaces: public course discovery, learner workspace, and role-based operations for instructors and admins. The direction is **Skillora marketplace, not Udemy clone**: familiar course flows, cleaner density, stronger hierarchy, and a calm teal brand.
+## Idea
 
-- Visual promise: structured learning, trustworthy operations, practical course creation.
-- Signature: teal editorial hero on public pages, disciplined product surfaces everywhere else.
-- Motion: restrained hover, active, sheet, dialog, accordion, and skeleton transitions only.
-- Density: comfortable on marketplace/learner pages, compact on admin and instructor work screens.
+Everything important is a die-cut sticker on dotted paper: ink outline, white rim, hard shadow that never blurs. The cast (pencil, owl, bulb) is the memorable part. Keep the rest quiet: forms, tables and long text are plain.
 
-## 2. Brand Tokens
+## Tokens
 
-- Typography: Geist Sans for UI, Geist Mono for numeric IDs, timestamps, tokens, prices, and audit details.
-- Primary: Skillora teal via `--primary`, used for CTAs, focus rings, active nav, progress, and positive emphasis.
-- Neutral base: cool slate/zinc neutrals through shadcn CSS variables, not beige and not AI-purple.
-- Radius: `--radius-button` for controls, `--radius-input` for fields, `--radius-card` for repeated surfaces, `--radius-panel` for large hero/auth panels.
-- Shadows: use `--premium-shadow` and `--premium-shadow-hover`; avoid ad-hoc black shadows unless the surface is media/video.
-- Utilities: `app-surface`, `panel-ring`, `glass-panel`, `text-balance`, `text-pretty`, `course-card-image`, and `mobile-purchase-bar`.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `background` | `#fff8ec` paper | `#242134` | page |
+| `card` | `#ffffff` | `#322f46` | stickers, fields |
+| `foreground`, `primary` | `#1e1b2e` ink | `#fff8ec` | text |
+| `stroke` | `#1e1b2e` | `#100d1c` | outlines |
+| `gold` | `#ffd23f` | same | the one main action, the active item |
+| `lilac`, `mint`, `coral`, `note` | see CSS | same | teaching and AI, done, small accents, hints |
+| `destructive` | `#b02a3c` | `#ff9fa6` | errors, deleting |
+| `ring` | `#2477bd` | `#7fc0ff` | keyboard focus |
 
-## 3. Layout Patterns
+- Sticker colours do not change at night. Text on them is always `text-coal`, never `text-foreground`.
+- Type: Be Vietnam Pro, headings 800 with tight tracking, body 500. Nothing below 12px.
+- Corners are slightly uneven on purpose: `--radius-card`, `--radius-panel`, `--radius-button`.
+- Money is `vi-VN` (`590.000 ₫`). The interface is English, so dates are `en-GB` (`20 Nov 2026, 10:00`). Always use `lib/format.ts`.
 
-- Public marketplace routes use `MarketplaceLayout`, `MarketplaceHeader`, and one `main#main-content` from the layout.
-- App routes use `AppShell` with role-aware navigation and one `main#main-content`.
-- Public content width is `max-w-[1400px]`; workspace content width is `max-w-[1500px]`.
-- Course detail uses desktop sticky purchase card plus mobile bottom purchase bar.
-- Tables live inside cards and rely on horizontal overflow from the shared `Table` component.
-- Forms use shadcn `Label`, `Input`, `Textarea`, `Select`, `Checkbox`, and submit semantics where possible.
+## Building blocks
 
-## 4. Surface Rules
+- Surfaces: `.sticker`, with `.sticker-gold`, `.sticker-honey` or `.sticker-lilac` for the one that matters most; `.note` for hints; `.dashed-rule` between rows. Do not put a sticker in a sticker.
+- Fields: `<Field label hint error>{(control) => <Input {...control} />}</Field>` ties label, hint and error together for screen readers.
+- Lists: `Pager`, `EmptyState`, `ErrorState`, `PageSkeleton`, `StatusBadge`. Tables use `.stack-table` and `data-label`, and become cards on phones.
+- Irreversible actions go through `ConfirmActionDialog`, or `ReasonDialog` when someone must read why.
+- `CourseCover` draws a cover from the title when a course has no image.
+- Links typed by people pass through `externalUrl` or `internalPath` (`lib/safe-url.ts`) before they become an `href`.
 
-- Cards are for course entities, checkout/order panels, dashboard metrics, moderation work, form sections, and chat panes.
-- Avoid nested cards; use separators, table sections, tabs, accordions, and spacing inside a card.
-- Keep dashboard metrics through `MetricCard` unless a workflow requires a custom card.
-- Use `EmptyState`, `ErrorState`, and `PageSkeleton` instead of loose text or spinner-only screens.
-- Prefer `StatusBadge` for operational states and keep destructive actions behind confirmation dialogs.
+## Motion
 
-## 5. Route Quality Bar
+- One entrance: the cast on the home page is stuck down one by one, then the plane flies in. No scroll reveals elsewhere.
+- Everything else answers a person: buttons press into their shadow, folds open, a plane flies to the cart, meters fill, confetti falls for a payment, a passed quiz, a certificate.
+- Curves: `ease-sticker` for things that move, `ease-pop` for things that are stuck on.
+- `prefers-reduced-motion` stops all of it. Effects in `lib/motion.ts` check it themselves.
 
-Every primary route should have:
+## Layout
 
-- A clear `PageHeader` or public hero with one primary action.
-- Loading state resembling the final layout.
-- Error state with retry when data can be refetched.
-- Empty state with a next action or clear instruction.
-- Keyboard-visible focus, 40px minimum touch targets, and no dead `href="#"`.
-- Responsive collapse below tablet width without overlap or clipped text.
+- Public pages: `MarketplaceLayout`. Workspaces: `AppShell` with the menu of the role. Admin routes get shell and role check from `app/admin/layout.tsx`.
+- Check 375, 768, 1024 and 1440px, light and dark. Touch targets are 44px where the finger is the likely pointer.
 
-## 6. Role Surfaces
+## Not in the product, on purpose
 
-- Learner: catalog, course detail, wishlist, cart, orders, payment result, dashboard, lesson player, quiz, assignment, notifications, chat.
-- Instructor: workspace, course creation, builder, grading queue, version draft workflow, public instructor profile.
-- Admin: dashboard, review queue, courses, users, categories, coupons, audit logs.
-- Chat: two-pane on desktop, stacked on mobile, with retry/copy states and course context badges.
-
-## 7. Accessibility And Performance
-
-- Preserve the root skip link and avoid nested `main` landmarks inside layouts.
-- Meaningful images need descriptive alt text and should not use `unoptimized` unless there is a backend constraint.
-- Prioritize only above-the-fold media: hero images, first course cards, and key profile imagery.
-- Use `min-h-[100dvh]`, not `h-screen`, for full-height shells.
-- Respect reduced motion from `globals.css`; do not add custom motion that bypasses it.
-
-## 8. Anti-Patterns
-
-- No clone of Udemy logo, colors, copy, or proprietary assets.
-- No purple/blue AI glow palette or unrelated accent colors.
-- No pure-black section jumps in the light theme.
-- No placeholder-only labels, unlabeled controls, or mobile-only hidden context.
-- No spinner-only loading screens.
-- No `window.confirm`, `window.alert`, or vague "Oops" errors.
-- No success messages with exclamation marks.
-- No extra `<main>` inside `MarketplaceLayout` or `AppShell`.
+The kit prototype also has XP, streaks, sounds and a demo role switch. The backend has no data for them, so the app does not show made-up numbers.

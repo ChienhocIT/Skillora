@@ -40,6 +40,7 @@ export function ReasonDialog({
   variant?: "default" | "destructive";
   maxLength?: number;
 }) {
+  const id = React.useId();
   const [reason, setReason] = React.useState("");
   const [open, setOpen] = React.useState(false);
 
@@ -54,7 +55,7 @@ export function ReasonDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant={variant}>
-          {variant === "destructive" ? <X className="mr-2 h-4 w-4" /> : null}
+          {variant === "destructive" ? <X aria-hidden="true" /> : null}
           {actionLabel}
         </Button>
       </DialogTrigger>
@@ -63,10 +64,10 @@ export function ReasonDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-2 py-2">
-          <Label htmlFor="reject-reason">{reasonLabel}</Label>
+        <div className="grid gap-2">
+          <Label htmlFor={id}>{reasonLabel}</Label>
           <Textarea
-            id="reject-reason"
+            id={id}
             placeholder={placeholder}
             value={reason}
             onChange={(e) => setReason(e.target.value)}

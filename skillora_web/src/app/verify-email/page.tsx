@@ -14,7 +14,7 @@ export default async function VerifyEmailPage({
   const params = await searchParams;
 
   return (
-    <AuthCard title="Verify your email" description="Confirm that this address belongs to your Skillora account.">
+    <AuthCard who="bulb" mood="happy" greeting="One click and you're set." title="Verify your email" description="Confirm that this address belongs to your Skillora account.">
       <VerifyEmail token={params.token} />
     </AuthCard>
   );

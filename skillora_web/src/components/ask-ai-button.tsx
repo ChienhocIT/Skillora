@@ -3,7 +3,6 @@ import type { ComponentProps } from "react";
 import { Bot } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 type AskAiButtonProps = Omit<ComponentProps<typeof Button>, "asChild"> & {
   courseId?: number | string | null;
@@ -44,13 +43,13 @@ export function AskAiButton({
   return (
     <Button
       asChild
-      className={cn("gap-2", className)}
+      className={className}
       size={size}
       variant={variant}
       {...props}
     >
       <Link href={buildChatHref({ courseId, prompt })}>
-        <Bot className="h-4 w-4" />
+        <Bot aria-hidden="true" />
         {label}
       </Link>
     </Button>

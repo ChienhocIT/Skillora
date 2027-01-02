@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -58,13 +60,13 @@ public class LearningProgressService {
         Enrollment enrollment = findEnrollment(enrollmentId);
         List<Lesson> publishedLessons = getPublishedLessons(enrollment.getCourse());
 
+        Map<Long, LessonProgress> progressByLesson = lessonProgressRepository
+                .findByEnrollmentIdOrderByLessonIdAsc(enrollmentId).stream()
+                .collect(Collectors.toMap(progress -> progress.getLesson().getId(), Function.identity()));
+
         return publishedLessons.stream()
-                .map(lesson -> {
-                    LessonProgress progress = lessonProgressRepository
-                            .findByEnrollmentIdAndLessonId(enrollmentId, lesson.getId())
-                            .orElse(null);
-                    return toLessonProgressResponse(lesson, progress, enrollmentId);
-                })
+                .map(lesson -> toLessonProgressResponse(
+                        lesson, progressByLesson.get(lesson.getId()), enrollmentId))
                 .toList();
     }
 
@@ -109,7 +111,8 @@ public class LearningProgressService {
     ) {
         Enrollment enrollment = findEnrollment(enrollmentId);
         entityManager.refresh(enrollment, LockModeType.PESSIMISTIC_WRITE);
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+        // A completed course can gain lessons later, so the learner must still be able to finish those.
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
             throw new BusinessException("Enrollment is not active", HttpStatus.BAD_REQUEST);
         }
 

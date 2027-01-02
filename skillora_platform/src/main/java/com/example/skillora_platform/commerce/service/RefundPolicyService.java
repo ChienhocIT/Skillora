@@ -17,7 +17,6 @@ import com.example.skillora_platform.commerce.entity.RefundStatus;
 import com.example.skillora_platform.commerce.repository.RefundRepository;
 import com.example.skillora_platform.config.RefundProperties;
 import com.example.skillora_platform.course.entity.Course;
-import com.example.skillora_platform.course.entity.CourseStatus;
 import com.example.skillora_platform.enrollment.entity.Enrollment;
 import com.example.skillora_platform.enrollment.entity.EnrollmentStatus;
 import com.example.skillora_platform.enrollment.repository.EnrollmentRepository;
@@ -57,7 +56,8 @@ public class RefundPolicyService {
         OpenedLessons opened = countOpened(enrollment);
         int allowed = allowedLessons(opened);
         LocalDateTime deadline = order.getPaidAt() == null ? null : order.getPaidAt().plus(refundProperties.window());
-        boolean removed = course.getDeletedAt() != null || course.getStatus() == CourseStatus.ARCHIVED;
+        // An archived course stays open to its learners, so only a deleted one waives the limits.
+        boolean removed = course.getDeletedAt() != null;
         RefundReason reason = removed ? RefundReason.COURSE_REMOVED : RefundReason.CHANGE_OF_MIND;
 
         String blocker = null;
